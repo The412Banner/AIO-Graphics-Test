@@ -851,7 +851,10 @@ static bool g_scene_live = false;  // draw the offscreen image this frame
 static RendererInfo active_renderer(const Test *test) {
     const RendererInfo &r = !strcmp(test->api, "Direct3D 11") ? shell_renderer : embed_renderer;
     if ((g_scene_live || aio_hdr_is_active()) && r.api && !strcmp(r.api, test->api)) return r;
-    return {test->api, nullptr, "Unknown"};
+    RendererInfo unknown = {};
+    unknown.api = test->api;
+    snprintf(unknown.gpu, sizeof(unknown.gpu), "Unknown");
+    return unknown;
 }
 
 static void renderer_path(const RendererInfo &r, char *out, size_t cap) {
