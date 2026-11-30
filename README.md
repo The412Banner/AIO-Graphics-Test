@@ -51,7 +51,7 @@ dark:
   Turnip`), and the **GPU**. The viewport stays a dark instrument surface in both themes.
 - **Docked menu** (right) — every test grouped and one tap away: **Graphics Backends**, **Display
   Tests** (the [HDR test card](#hdr-test-card) and the Cursor Test), **DX11 Scenes**, **Showcase Demos**,
-  **Scaling Tests**, and **Tools**. Every entry also has a [launch command](#launch-command-for-every-test). Each row carries a per-API colour chip and an fps hint; the selected row is
+  **Scaling Tests**, and **Tools**. Every entry also has a [launch command](#launch-command-for-every-test). Each row carries a per-API colour chip; the selected row is
   highlighted. Toggle between a compact **List** and a visual **Grid** from the toolbar.
 - **Fullscreen** — a one-tap button (or **F11**) makes the running test a true fullscreen window:
   one borderless window over the whole screen, taskbar included, rendering at the screen's own size

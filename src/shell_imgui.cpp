@@ -641,7 +641,7 @@ static inline ImU32 hue_col(int h) { return h == H_TOOL ? PAL.accent : g_hue[h];
 // Fonts.
 static ImFont *g_ui = nullptr;       // Inter 14 - row names
 static ImFont *g_ui_big = nullptr;   // Inter 19 - title
-static ImFont *g_mono = nullptr;     // Cascadia 12 - data / values / fps hints
+static ImFont *g_mono = nullptr;     // Cascadia 12 - data / values
 static ImFont *g_mono_sm = nullptr;  // Cascadia 10 - group headers / telemetry keys
 static ImFont *g_mono_bg = nullptr;  // Cascadia 20 - HUD FPS
 static ImFont *g_big_ui = nullptr;    // Inter 30 - HDR test card readout (phone scale)
@@ -700,85 +700,83 @@ static void apply_theme(bool dark) {
 // ===========================================================================
 // Test catalog - sourced from the real code (menu.c g_items + cube.c routing;
 // cube_d3d11.c kScenes[] split the way menu.c's show_dx11_scenes / _demos /
-// _scaling group them). fps values are representative device numbers (mockup
-// style). Tools carry no fps and hide the HUD/telemetry.
+// _scaling group them). Tools hide the HUD/telemetry.
 // ===========================================================================
 struct Test {
     const char *name;     // menu row / grid tile name
     const char *api;      // HUD API label
     const char *present;  // telemetry "Present" (nullptr -> default FIFO)
     int hue;
-    int fps;              // 0 = no fps hint (tools)
     bool tool;            // hide HUD + telemetry, show tool placeholder
 };
 struct Group { const char *name; const Test *items; int n; };
 
 static const Test kBackends[] = {
-    {"Vulkan", "Vulkan", "FIFO (vsync off)", H_VK, 1420, false},
-    {"OpenGL", "OpenGL", "wglSwapInterval 0", H_GL, 519, false},
-    {"Direct3D 12", "Direct3D 12", "Flip discard", H_DX12, 850, false},
-    {"Direct3D 11", "Direct3D 11", "FIFO (vsync off)", H_DX11, 3192, false},
-    {"Direct3D 10", "Direct3D 10", "FIFO (vsync off)", H_DX10, 2604, false},
-    {"Direct3D 9", "Direct3D 9", "Immediate", H_DX9, 1175, false},
-    {"Direct3D 8", "Direct3D 8", "Immediate", H_DX8, 603, false},
-    {"DirectDraw (DX7)", "DirectDraw", "Blt flip", H_DDRAW, 884, false},
+    {"Vulkan", "Vulkan", "FIFO (vsync off)", H_VK, false},
+    {"OpenGL", "OpenGL", "wglSwapInterval 0", H_GL, false},
+    {"Direct3D 12", "Direct3D 12", "Flip discard", H_DX12, false},
+    {"Direct3D 11", "Direct3D 11", "FIFO (vsync off)", H_DX11, false},
+    {"Direct3D 10", "Direct3D 10", "FIFO (vsync off)", H_DX10, false},
+    {"Direct3D 9", "Direct3D 9", "Immediate", H_DX9, false},
+    {"Direct3D 8", "Direct3D 8", "Immediate", H_DX8, false},
+    {"DirectDraw (DX7)", "DirectDraw", "Blt flip", H_DDRAW, false},
 };
 static const Test kScenes[] = {
-    {"Spin", "Direct3D 11", "FIFO (vsync off)", H_DX11, 3192, false},
-    {"Textured", "Direct3D 11", "FIFO (vsync off)", H_DX11, 3110, false},
-    {"Instanced 512x", "Direct3D 11", "FIFO (vsync off)", H_DX11, 3114, false},
-    {"Tessellation", "Direct3D 11", "FIFO (vsync off)", H_DX11, 3185, false},
-    {"Compute Particles", "Direct3D 11", "FIFO (vsync off)", H_DX11, 2303, false},
-    {"GS Exploder", "Direct3D 11", "FIFO (vsync off)", H_DX11, 2870, false},
-    {"Atomics", "Direct3D 11", "FIFO (vsync off)", H_DX11, 2540, false},
-    {"Dolphin", "Direct3D 11", "FIFO (vsync off)", H_DX11, 3032, false},
-    {"Banding Test", "Direct3D 11", "FIFO (vsync off)", H_DX11, 3180, false},
-    {"Draw Stress 128", "Direct3D 11", "FIFO (vsync off)", H_DX11, 2410, false},
-    {"Draw Stress 256", "Direct3D 11", "FIFO (vsync off)", H_DX11, 1780, false},
-    {"Draw Stress 512", "Direct3D 11", "FIFO (vsync off)", H_DX11, 1140, false},
-    {"Draw Stress 1024", "Direct3D 11", "FIFO (vsync off)", H_DX11, 632, false},
-    {"Draw Stress 2048", "Direct3D 11", "FIFO (vsync off)", H_DX11, 331, false},
+    {"Spin", "Direct3D 11", "FIFO (vsync off)", H_DX11, false},
+    {"Textured", "Direct3D 11", "FIFO (vsync off)", H_DX11, false},
+    {"Instanced 512x", "Direct3D 11", "FIFO (vsync off)", H_DX11, false},
+    {"Tessellation", "Direct3D 11", "FIFO (vsync off)", H_DX11, false},
+    {"Compute Particles", "Direct3D 11", "FIFO (vsync off)", H_DX11, false},
+    {"GS Exploder", "Direct3D 11", "FIFO (vsync off)", H_DX11, false},
+    {"Atomics", "Direct3D 11", "FIFO (vsync off)", H_DX11, false},
+    {"Dolphin", "Direct3D 11", "FIFO (vsync off)", H_DX11, false},
+    {"Banding Test", "Direct3D 11", "FIFO (vsync off)", H_DX11, false},
+    {"Draw Stress 128", "Direct3D 11", "FIFO (vsync off)", H_DX11, false},
+    {"Draw Stress 256", "Direct3D 11", "FIFO (vsync off)", H_DX11, false},
+    {"Draw Stress 512", "Direct3D 11", "FIFO (vsync off)", H_DX11, false},
+    {"Draw Stress 1024", "Direct3D 11", "FIFO (vsync off)", H_DX11, false},
+    {"Draw Stress 2048", "Direct3D 11", "FIFO (vsync off)", H_DX11, false},
 };
 static const Test kDemos[] = {
-    {"Free Look", "Direct3D 11", "FIFO", H_DEMO, 80, false},
-    {"Planet Fly", "Direct3D 11", "FIFO", H_DEMO, 76, false},
-    {"Raymarch SDF", "Direct3D 11", "FIFO", H_DEMO, 88, false},
-    {"Ocean", "Direct3D 11", "FIFO", H_DEMO, 74, false},
-    {"Ocean v2", "Direct3D 11", "FIFO", H_DEMO, 68, false},
-    {"Mandelbulb", "Direct3D 11", "FIFO", H_DEMO, 52, false},
-    {"Nebula", "Direct3D 11", "FIFO", H_DEMO, 90, false},
-    {"Nebula HD", "Direct3D 11", "FIFO", H_DEMO, 61, false},
-    {"Showcase", "Direct3D 11", "FIFO", H_DEMO, 70, false},
-    {"Space", "Direct3D 11", "FIFO", H_DEMO, 120, false},
-    {"Desert", "Direct3D 11", "FIFO", H_DEMO, 82, false},
-    {"Cityscape", "Direct3D 11", "FIFO", H_DEMO, 66, false},
-    {"Cel Shading", "Direct3D 11", "FIFO", H_DEMO, 240, false},
-    {"Matcap", "Direct3D 11", "FIFO", H_DEMO, 256, false},
+    {"Free Look", "Direct3D 11", "FIFO", H_DEMO, false},
+    {"Planet Fly", "Direct3D 11", "FIFO", H_DEMO, false},
+    {"Raymarch SDF", "Direct3D 11", "FIFO", H_DEMO, false},
+    {"Ocean", "Direct3D 11", "FIFO", H_DEMO, false},
+    {"Ocean v2", "Direct3D 11", "FIFO", H_DEMO, false},
+    {"Mandelbulb", "Direct3D 11", "FIFO", H_DEMO, false},
+    {"Nebula", "Direct3D 11", "FIFO", H_DEMO, false},
+    {"Nebula HD", "Direct3D 11", "FIFO", H_DEMO, false},
+    {"Showcase", "Direct3D 11", "FIFO", H_DEMO, false},
+    {"Space", "Direct3D 11", "FIFO", H_DEMO, false},
+    {"Desert", "Direct3D 11", "FIFO", H_DEMO, false},
+    {"Cityscape", "Direct3D 11", "FIFO", H_DEMO, false},
+    {"Cel Shading", "Direct3D 11", "FIFO", H_DEMO, false},
+    {"Matcap", "Direct3D 11", "FIFO", H_DEMO, false},
 };
 static const Test kScaling[] = {
-    {"Combo Card", "Direct3D 11", "FIFO (vsync off)", H_DX11, 3190, false},
-    {"Zone Plate", "Direct3D 11", "FIFO (vsync off)", H_DX11, 3200, false},
-    {"Resolution Wedge", "Direct3D 11", "FIFO (vsync off)", H_DX11, 3195, false},
-    {"Lines & Diagonals", "Direct3D 11", "FIFO (vsync off)", H_DX11, 3188, false},
-    {"Checkerboard", "Direct3D 11", "FIFO (vsync off)", H_DX11, 3192, false},
-    {"Hard Edges", "Direct3D 11", "FIFO (vsync off)", H_DX11, 3186, false},
-    {"Banding Test", "Direct3D 11", "FIFO (vsync off)", H_DX11, 3180, false},
-    {"Upscaler Test", "Direct3D 11", "FIFO (vsync off)", H_DX11, 0, false},
+    {"Combo Card", "Direct3D 11", "FIFO (vsync off)", H_DX11, false},
+    {"Zone Plate", "Direct3D 11", "FIFO (vsync off)", H_DX11, false},
+    {"Resolution Wedge", "Direct3D 11", "FIFO (vsync off)", H_DX11, false},
+    {"Lines & Diagonals", "Direct3D 11", "FIFO (vsync off)", H_DX11, false},
+    {"Checkerboard", "Direct3D 11", "FIFO (vsync off)", H_DX11, false},
+    {"Hard Edges", "Direct3D 11", "FIFO (vsync off)", H_DX11, false},
+    {"Banding Test", "Direct3D 11", "FIFO (vsync off)", H_DX11, false},
+    {"Upscaler Test", "Direct3D 11", "FIFO (vsync off)", H_DX11, false},
     // Opens its own window (second process): --cube dx12 --scene npu.
-    {"NPU Upscaler Test", "Direct3D 12", "Flip discard", H_DX12, 0, true},
+    {"NPU Upscaler Test", "Direct3D 12", "Flip discard", H_DX12, true},
 };
 static const Test kTools[] = {
-    {"GPU Info", "GPU Info", nullptr, H_TOOL, 0, true},
-    {"Benchmark", "Benchmark", nullptr, H_TOOL, 0, true},
-    {"Disk Speed", "Disk Speed", nullptr, H_TOOL, 0, true},
+    {"GPU Info", "GPU Info", nullptr, H_TOOL, true},
+    {"Benchmark", "Benchmark", nullptr, H_TOOL, true},
+    {"Disk Speed", "Disk Speed", nullptr, H_TOOL, true},
 };
 // Display tests. "HDR" is the D3D11 HDR10 test card (hdr_scene.cpp): not a
 // kScenes[] entry, because it swaps its own flip-model swapchain in while selected.
 // "Cursor Test" (tools/cursor-test/cursortest.c) needs a plain window of its own, so
 // its pane opens it as a second process of this exe (--cursortest).
 static const Test kDisplay[] = {
-    {"HDR", "Direct3D 11", "Flip discard (vsync)", H_DX11, 0, false},
-    {"Cursor Test", "Cursor Test", nullptr, H_TOOL, 0, true},
+    {"HDR", "Direct3D 11", "Flip discard (vsync)", H_DX11, false},
+    {"Cursor Test", "Cursor Test", nullptr, H_TOOL, true},
 };
 static const Group kGroups[] = {
     {"Graphics Backends", kBackends, (int)(sizeof(kBackends) / sizeof(kBackends[0]))},
@@ -3092,15 +3090,6 @@ static void menu_row(const Test *t, const char *group, float w) {
     ImVec2 np(p.x + 27.0f, cy - 7.0f);
     if (sel) bold_at(dl, g_ui, 13.0f, np, PAL.text, t->name);
     else text_at(dl, g_ui, 13.0f, np, PAL.text, t->name);
-    float fpsRight = mx.x - 10.0f;
-    if (t->fps) {
-        char fb[16];
-        snprintf(fb, sizeof(fb), "%d fps", t->fps);
-        float fw = text_w(g_mono, 10.5f, fb);
-        text_at(dl, g_mono, 10.5f, ImVec2(mx.x - fw - 10.0f, cy - 5.5f), PAL.muted, fb);
-        fpsRight = mx.x - fw - 10.0f;
-    }
-    (void)fpsRight;  // (Phase 4: every backend embeds now - the pop-out marker is gone.)
     if (clicked) { g_sel = t; g_sel_group = group; }
 }
 
@@ -3126,10 +3115,8 @@ static void menu_tile(const Test *t, const char *group, float x, float y, float 
     dl->AddRectFilled(p, ImVec2(p.x + 3.0f, mx.y), hue_col(t->hue), 10.0f, ImDrawFlags_RoundCornersLeft);
     if (sel) bold_at(dl, g_ui, 12.5f, ImVec2(p.x + 12.0f, p.y + 10.0f), PAL.text, t->name);
     else text_at(dl, g_ui, 12.5f, ImVec2(p.x + 12.0f, p.y + 10.0f), PAL.text, t->name);
-    char sub[24];
-    if (t->fps) snprintf(sub, sizeof(sub), "%d fps", t->fps);
-    else snprintf(sub, sizeof(sub), "%s", t->api);
-    text_at(dl, g_mono, 10.0f, ImVec2(p.x + 12.0f, p.y + CARDH - 18.0f), PAL.muted, sub);
+    if (strcmp(t->name, t->api) != 0)
+        text_at(dl, g_mono, 10.0f, ImVec2(p.x + 12.0f, p.y + CARDH - 18.0f), PAL.muted, t->api);
     if (clicked) { g_sel = t; g_sel_group = group; }
 }
 
@@ -3193,8 +3180,17 @@ static void draw_footer(ImDrawList *dl, ImVec2 o, float w, float h) {
     heart(dl, ImVec2(x + 5.0f, cy), 4.5f, PAL.bad);
     x += 14.0f;
     text_at(dl, g_ui, 11.5f, ImVec2(x, cy - 6.5f), PAL.muted, "for the Emulation Community");
-    char rbuf[48];
-    snprintf(rbuf, sizeof(rbuf), "AIO Graphics Test  %s", AIO_VERSION);
+#if defined(__arm64ec__) || defined(_M_ARM64EC)
+    constexpr char rbuf[] = AIO_VERSION "  ARM64EC";
+#elif defined(__aarch64__) || defined(_M_ARM64)
+    constexpr char rbuf[] = AIO_VERSION "  ARM64";
+#elif defined(__x86_64__) || defined(_M_X64)
+    constexpr char rbuf[] = AIO_VERSION "  x64";
+#elif defined(__i386__) || defined(_M_IX86)
+    constexpr char rbuf[] = AIO_VERSION "  x86";
+#else
+    constexpr char rbuf[] = AIO_VERSION;
+#endif
     float rw = text_w(g_mono, 11.0f, rbuf);
     text_at(dl, g_mono, 11.0f, ImVec2(o.x + w - rw - 14.0f, cy - 6.0f), PAL.muted, rbuf);
 }
