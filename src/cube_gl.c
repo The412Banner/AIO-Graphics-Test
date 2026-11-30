@@ -300,6 +300,7 @@ int aio_gl_embed_init(int w, int h) {
     }
 
     g_embed_px = (unsigned char *)malloc((size_t)w * (size_t)h * 4);
+    aio_report_adapter("OpenGL", (const char *)glGetString(GL_RENDERER), NULL);
     if (!g_embed_px) {
         wglMakeCurrent(NULL, NULL);
         wglDeleteContext(g_embed_rc);

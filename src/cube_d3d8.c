@@ -419,6 +419,9 @@ int aio_dx8_embed_init(int w, int h) {
         hr = IDirect3D8_CreateDevice(g_embed_d3d, D3DADAPTER_DEFAULT, D3DDEVTYPE_HAL, g_embed_hwnd,
                                      D3DCREATE_SOFTWARE_VERTEXPROCESSING, &pp, &g_embed_dev);
     if (aio_embed_failed(hr) || !g_embed_dev) goto fail;
+    D3DADAPTER_IDENTIFIER8 id = {0};
+    IDirect3D8_GetAdapterIdentifier(g_embed_d3d, D3DADAPTER_DEFAULT, 0, &id);
+    aio_report_adapter("Direct3D 8", id.Description, g_embed_dev->lpVtbl->Present);
 
     IDirect3DDevice8_SetRenderState(g_embed_dev, D3DRS_ZENABLE, D3DZB_TRUE);
     IDirect3DDevice8_SetRenderState(g_embed_dev, D3DRS_LIGHTING, FALSE);

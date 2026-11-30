@@ -405,6 +405,9 @@ int aio_dx9_embed_init(int w, int h) {
         hr = IDirect3D9_CreateDevice(g_embed_d3d, D3DADAPTER_DEFAULT, D3DDEVTYPE_HAL, g_embed_hwnd,
                                      D3DCREATE_SOFTWARE_VERTEXPROCESSING, &pp, &g_embed_dev);
     if (aio_embed_failed(hr) || !g_embed_dev) { aio_dx9_embed_cleanup(); return 1; }
+    D3DADAPTER_IDENTIFIER9 id = {0};
+    IDirect3D9_GetAdapterIdentifier(g_embed_d3d, D3DADAPTER_DEFAULT, 0, &id);
+    aio_report_adapter("Direct3D 9", id.Description, g_embed_dev->lpVtbl->Present);
 
     IDirect3DDevice9_SetRenderState(g_embed_dev, D3DRS_ZENABLE, D3DZB_TRUE);
     IDirect3DDevice9_SetRenderState(g_embed_dev, D3DRS_LIGHTING, FALSE);

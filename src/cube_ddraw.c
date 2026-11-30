@@ -615,6 +615,9 @@ int aio_ddraw_embed_init(int w, int h) {
         return 1;
     }
     // DirectDrawCreateEx still needs a cooperative window even in NORMAL mode.
+    DDDEVICEIDENTIFIER2 id = {0};
+    IDirectDraw7_GetDeviceIdentifier(g_dd, &id, 0);
+    aio_report_adapter("DirectDraw", id.szDescription, g_dd->lpVtbl->CreateSurface);
     IDirectDraw7_SetCooperativeLevel(g_dd, g_embed_hwnd, DDSCL_NORMAL);
 
     // Offscreen 3D render target with an explicit 32-bit RGB (Blue at byte 0)

@@ -49,6 +49,11 @@ enum { AIO_EMBED_FMT_RGBA8 = 0, AIO_EMBED_FMT_BGRA8 = 1 };
 // instrument backdrop so the standalone --cube runners are unaffected.
 extern float aio_embed_clear_rgb[3];
 
+// Capture the identity of the device used by the embedded test at creation.
+void aio_report_adapter(const char *api, const char *gpu, const void *implementation);
+void aio_report_dxgi_device(const char *api, void *device);
+void aio_report_d3d12_device(void *device);
+
 typedef struct AioEmbedFrame {
     const void *pixels;  // CPU pointer to the last rendered frame; owned by the
                          // backend, valid until the next render/get_frame/cleanup.

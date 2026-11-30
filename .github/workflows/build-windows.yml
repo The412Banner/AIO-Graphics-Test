@@ -162,7 +162,7 @@ jobs:
             -mwindows \
             -L vk/lib \
             -o ${{ matrix.out }} \
-            -lvulkan-1 -lgdi32 -luser32 -lopengl32 -lcomctl32 -ldxguid -limm32 -ldwmapi -lmsimg32 \
+            -lvulkan-1 -lgdi32 -luser32 -lopengl32 -lcomctl32 -ldxguid -limm32 -ldwmapi -lmsimg32 -lversion \
             -static-libstdc++ -static-libgcc
           file ${{ matrix.out }}
 

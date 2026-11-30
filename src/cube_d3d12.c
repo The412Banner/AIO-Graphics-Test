@@ -735,6 +735,7 @@ int aio_dx12_embed_init(int w, int h) {
         aio_dx12_embed_cleanup();
         return 1;
     }
+    aio_report_d3d12_device(g_e12_dev);
 
     D3D12_COMMAND_QUEUE_DESC qd;
     memset(&qd, 0, sizeof(qd));

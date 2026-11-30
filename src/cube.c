@@ -4435,6 +4435,9 @@ int aio_vk_embed_init(int w, int h) {
     if (ngpu > 16) ngpu = 16;
     vkEnumeratePhysicalDevices(g_vke.inst, &ngpu, gpus);
     g_vke.gpu = gpus[0];
+    VkPhysicalDeviceProperties props;
+    vkGetPhysicalDeviceProperties(g_vke.gpu, &props);
+    aio_report_adapter("Vulkan", props.deviceName, NULL);
     vkGetPhysicalDeviceMemoryProperties(g_vke.gpu, &g_vke.memprops);
 
     uint32_t nqf = 0;

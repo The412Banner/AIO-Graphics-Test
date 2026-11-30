@@ -24,6 +24,10 @@
 #include <windows.h>
 #include <d3d11.h>
 #include <dxgi.h>
+#include <dxgi1_4.h>
+#include <d3d12.h>
+#include <winver.h>
+#include <vector>
 #include <d3dcompiler.h>
 #include <GL/gl.h>  // OpenGL fallback host (WGL context + GL upload texture)
 #include <cstdint>
@@ -441,6 +445,89 @@ static void release_rtv() {
     }
 }
 
+struct RendererInfo {
+    const char *api;
+    const char *wrapper;
+    char gpu[512];
+};
+static RendererInfo shell_renderer{}, embed_renderer{};
+
+// Inspect the module implementing this device method, not other DLLs loaded by
+// the shell or a previous benchmark. DXVK and vkd3d-proton brand ProductName.
+static const char *wrapper_for_method(const void *method) {
+    HMODULE module;
+    wchar_t file[32768];
+    if (!method || !GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS |
+            GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT, (LPCWSTR)method, &module))
+        return nullptr;
+    DWORD len = GetModuleFileNameW(module, file, _countof(file));
+    if (!len || len >= _countof(file)) return nullptr;
+    DWORD size = GetFileVersionInfoSizeW(file, nullptr);
+    if (!size) return nullptr;
+    std::vector<BYTE> data(size);
+    if (!GetFileVersionInfoW(file, 0, size, data.data())) return nullptr;
+    struct Translation { WORD lang, cp; };
+    Translation *langs;
+    UINT bytes;
+    if (!VerQueryValueW(data.data(), L"\\VarFileInfo\\Translation", (void **)&langs, &bytes))
+        return nullptr;
+    for (UINT i = 0; i < bytes / sizeof(*langs); ++i) {
+        wchar_t key[64], *product;
+        UINT chars;
+        swprintf(key, _countof(key), L"\\StringFileInfo\\%04x%04x\\ProductName",
+                 langs[i].lang, langs[i].cp);
+        if (!VerQueryValueW(data.data(), key, (void **)&product, &chars) || !chars) continue;
+        if (!_wcsicmp(product, L"DXVK")) return "DXVK";
+        if (!_wcsicmp(product, L"vkd3d-proton") || !_wcsicmp(product, L"vkd3d")) return "VKD3D";
+    }
+    return nullptr;
+}
+
+void aio_report_adapter(const char *api, const char *gpu, const void *method) {
+    RendererInfo &r = strcmp(api, "Direct3D 11") == 0 ? shell_renderer : embed_renderer;
+    r.api = api;
+    r.wrapper = wrapper_for_method(method);
+    if (!strcmp(api, "OpenGL") && gpu && !_strnicmp(gpu, "zink", 4)) r.wrapper = "Zink";
+    snprintf(r.gpu, sizeof(r.gpu), "%s", gpu && *gpu ? gpu : "Unknown");
+}
+
+static void report_dxgi_adapter(const char *api, IDXGIAdapter *adapter, IUnknown *device) {
+    char name[512] = {};
+    DXGI_ADAPTER_DESC desc;
+    if (adapter && SUCCEEDED(adapter->GetDesc(&desc)))
+        WideCharToMultiByte(CP_UTF8, 0, desc.Description, -1, name, sizeof(name), nullptr, nullptr);
+    // IUnknown is the first three slots in every device vtable.
+    aio_report_adapter(api, name, (*reinterpret_cast<void ***>(device))[0]);
+}
+
+void aio_report_dxgi_device(const char *api, void *ptr) {
+    auto *device = static_cast<IUnknown *>(ptr);
+    IDXGIDevice *dxgi = nullptr;
+    IDXGIAdapter *adapter = nullptr;
+    if (SUCCEEDED(device->QueryInterface(IID_PPV_ARGS(&dxgi)))) {
+        dxgi->GetAdapter(&adapter);
+        dxgi->Release();
+    }
+    report_dxgi_adapter(api, adapter, device);
+    if (adapter) adapter->Release();
+}
+
+void aio_report_d3d12_device(void *ptr) {
+    auto *device = static_cast<ID3D12Device *>(ptr);
+    HMODULE dxgi = LoadLibraryW(L"dxgi.dll");
+    auto create = dxgi ? reinterpret_cast<decltype(&CreateDXGIFactory1)>(
+        GetProcAddress(dxgi, "CreateDXGIFactory1")) : nullptr;
+    IDXGIFactory4 *factory = nullptr;
+    IDXGIAdapter *adapter = nullptr;
+    if (create && SUCCEEDED(create(IID_PPV_ARGS(&factory)))) {
+        factory->EnumAdapterByLuid(device->GetAdapterLuid(), IID_PPV_ARGS(&adapter));
+        factory->Release();
+    }
+    report_dxgi_adapter("Direct3D 12", adapter, device);
+    if (adapter) adapter->Release();
+    if (dxgi) FreeLibrary(dxgi);
+}
+
 static bool create_device(HWND hwnd) {
     HMODULE d3d11 = LoadLibraryA("d3d11.dll");
     PFN_D3D11CreateDeviceAndSwapChain_t create =
@@ -468,6 +555,7 @@ static bool create_device(HWND hwnd) {
                         (UINT)(sizeof(want) / sizeof(want[0])), D3D11_SDK_VERSION, &scd, &g_swap,
                         &g_dev, &got, &g_ctx);
     if (FAILED(hr)) return false;
+    aio_report_dxgi_device("Direct3D 11", g_dev);
     create_rtv();
     create_timing_queries();
     return true;
@@ -618,7 +706,6 @@ static void apply_theme(bool dark) {
 struct Test {
     const char *name;     // menu row / grid tile name
     const char *api;      // HUD API label
-    const char *path;     // telemetry "Translation path" (nullptr for tools)
     const char *present;  // telemetry "Present" (nullptr -> default FIFO)
     int hue;
     int fps;              // 0 = no fps hint (tools)
@@ -627,71 +714,71 @@ struct Test {
 struct Group { const char *name; const Test *items; int n; };
 
 static const Test kBackends[] = {
-    {"Vulkan", "Vulkan", "vulkan-1 -> Turnip", "FIFO (vsync off)", H_VK, 1420, false},
-    {"OpenGL", "OpenGL", "opengl32 -> Zink -> Vulkan", "wglSwapInterval 0", H_GL, 519, false},
-    {"Direct3D 12", "Direct3D 12", "d3d12 -> VKD3D -> Turnip", "Flip discard", H_DX12, 850, false},
-    {"Direct3D 11", "Direct3D 11", "d3d11 -> DXVK -> Turnip", "FIFO (vsync off)", H_DX11, 3192, false},
-    {"Direct3D 10", "Direct3D 10", "d3d10 -> DXVK -> Turnip", "FIFO (vsync off)", H_DX10, 2604, false},
-    {"Direct3D 9", "Direct3D 9", "d3d9 -> DXVK -> Turnip", "Immediate", H_DX9, 1175, false},
-    {"Direct3D 8", "Direct3D 8", "d3d8 -> d3d9 -> DXVK", "Immediate", H_DX8, 603, false},
-    {"DirectDraw (DX7)", "DirectDraw", "ddraw -> DXVK -> Turnip", "Blt flip", H_DDRAW, 884, false},
+    {"Vulkan", "Vulkan", "FIFO (vsync off)", H_VK, 1420, false},
+    {"OpenGL", "OpenGL", "wglSwapInterval 0", H_GL, 519, false},
+    {"Direct3D 12", "Direct3D 12", "Flip discard", H_DX12, 850, false},
+    {"Direct3D 11", "Direct3D 11", "FIFO (vsync off)", H_DX11, 3192, false},
+    {"Direct3D 10", "Direct3D 10", "FIFO (vsync off)", H_DX10, 2604, false},
+    {"Direct3D 9", "Direct3D 9", "Immediate", H_DX9, 1175, false},
+    {"Direct3D 8", "Direct3D 8", "Immediate", H_DX8, 603, false},
+    {"DirectDraw (DX7)", "DirectDraw", "Blt flip", H_DDRAW, 884, false},
 };
 static const Test kScenes[] = {
-    {"Spin", "Direct3D 11", "d3d11 -> DXVK -> Turnip", "FIFO (vsync off)", H_DX11, 3192, false},
-    {"Textured", "Direct3D 11", "d3d11 -> DXVK -> Turnip", "FIFO (vsync off)", H_DX11, 3110, false},
-    {"Instanced 512x", "Direct3D 11", "d3d11 -> DXVK -> Turnip", "FIFO (vsync off)", H_DX11, 3114, false},
-    {"Tessellation", "Direct3D 11", "d3d11 -> DXVK -> Turnip", "FIFO (vsync off)", H_DX11, 3185, false},
-    {"Compute Particles", "Direct3D 11", "d3d11 -> DXVK -> Turnip", "FIFO (vsync off)", H_DX11, 2303, false},
-    {"GS Exploder", "Direct3D 11", "d3d11 -> DXVK -> Turnip", "FIFO (vsync off)", H_DX11, 2870, false},
-    {"Atomics", "Direct3D 11", "d3d11 -> DXVK -> Turnip", "FIFO (vsync off)", H_DX11, 2540, false},
-    {"Dolphin", "Direct3D 11", "d3d11 -> DXVK -> Turnip", "FIFO (vsync off)", H_DX11, 3032, false},
-    {"Banding Test", "Direct3D 11", "d3d11 -> DXVK -> Turnip", "FIFO (vsync off)", H_DX11, 3180, false},
-    {"Draw Stress 128", "Direct3D 11", "d3d11 -> DXVK -> Turnip", "FIFO (vsync off)", H_DX11, 2410, false},
-    {"Draw Stress 256", "Direct3D 11", "d3d11 -> DXVK -> Turnip", "FIFO (vsync off)", H_DX11, 1780, false},
-    {"Draw Stress 512", "Direct3D 11", "d3d11 -> DXVK -> Turnip", "FIFO (vsync off)", H_DX11, 1140, false},
-    {"Draw Stress 1024", "Direct3D 11", "d3d11 -> DXVK -> Turnip", "FIFO (vsync off)", H_DX11, 632, false},
-    {"Draw Stress 2048", "Direct3D 11", "d3d11 -> DXVK -> Turnip", "FIFO (vsync off)", H_DX11, 331, false},
+    {"Spin", "Direct3D 11", "FIFO (vsync off)", H_DX11, 3192, false},
+    {"Textured", "Direct3D 11", "FIFO (vsync off)", H_DX11, 3110, false},
+    {"Instanced 512x", "Direct3D 11", "FIFO (vsync off)", H_DX11, 3114, false},
+    {"Tessellation", "Direct3D 11", "FIFO (vsync off)", H_DX11, 3185, false},
+    {"Compute Particles", "Direct3D 11", "FIFO (vsync off)", H_DX11, 2303, false},
+    {"GS Exploder", "Direct3D 11", "FIFO (vsync off)", H_DX11, 2870, false},
+    {"Atomics", "Direct3D 11", "FIFO (vsync off)", H_DX11, 2540, false},
+    {"Dolphin", "Direct3D 11", "FIFO (vsync off)", H_DX11, 3032, false},
+    {"Banding Test", "Direct3D 11", "FIFO (vsync off)", H_DX11, 3180, false},
+    {"Draw Stress 128", "Direct3D 11", "FIFO (vsync off)", H_DX11, 2410, false},
+    {"Draw Stress 256", "Direct3D 11", "FIFO (vsync off)", H_DX11, 1780, false},
+    {"Draw Stress 512", "Direct3D 11", "FIFO (vsync off)", H_DX11, 1140, false},
+    {"Draw Stress 1024", "Direct3D 11", "FIFO (vsync off)", H_DX11, 632, false},
+    {"Draw Stress 2048", "Direct3D 11", "FIFO (vsync off)", H_DX11, 331, false},
 };
 static const Test kDemos[] = {
-    {"Free Look", "Direct3D 11", "raymarch  d3d11 -> DXVK", "FIFO", H_DEMO, 80, false},
-    {"Planet Fly", "Direct3D 11", "raymarch  d3d11 -> DXVK", "FIFO", H_DEMO, 76, false},
-    {"Raymarch SDF", "Direct3D 11", "raymarch  d3d11 -> DXVK", "FIFO", H_DEMO, 88, false},
-    {"Ocean", "Direct3D 11", "raymarch  d3d11 -> DXVK", "FIFO", H_DEMO, 74, false},
-    {"Ocean v2", "Direct3D 11", "raymarch  d3d11 -> DXVK", "FIFO", H_DEMO, 68, false},
-    {"Mandelbulb", "Direct3D 11", "raymarch  d3d11 -> DXVK", "FIFO", H_DEMO, 52, false},
-    {"Nebula", "Direct3D 11", "raymarch  d3d11 -> DXVK", "FIFO", H_DEMO, 90, false},
-    {"Nebula HD", "Direct3D 11", "raymarch  d3d11 -> DXVK", "FIFO", H_DEMO, 61, false},
-    {"Showcase", "Direct3D 11", "raymarch  d3d11 -> DXVK", "FIFO", H_DEMO, 70, false},
-    {"Space", "Direct3D 11", "raymarch  d3d11 -> DXVK", "FIFO", H_DEMO, 120, false},
-    {"Desert", "Direct3D 11", "raymarch  d3d11 -> DXVK", "FIFO", H_DEMO, 82, false},
-    {"Cityscape", "Direct3D 11", "raymarch  d3d11 -> DXVK", "FIFO", H_DEMO, 66, false},
-    {"Cel Shading", "Direct3D 11", "d3d11 -> DXVK -> Turnip", "FIFO", H_DEMO, 240, false},
-    {"Matcap", "Direct3D 11", "d3d11 -> DXVK -> Turnip", "FIFO", H_DEMO, 256, false},
+    {"Free Look", "Direct3D 11", "FIFO", H_DEMO, 80, false},
+    {"Planet Fly", "Direct3D 11", "FIFO", H_DEMO, 76, false},
+    {"Raymarch SDF", "Direct3D 11", "FIFO", H_DEMO, 88, false},
+    {"Ocean", "Direct3D 11", "FIFO", H_DEMO, 74, false},
+    {"Ocean v2", "Direct3D 11", "FIFO", H_DEMO, 68, false},
+    {"Mandelbulb", "Direct3D 11", "FIFO", H_DEMO, 52, false},
+    {"Nebula", "Direct3D 11", "FIFO", H_DEMO, 90, false},
+    {"Nebula HD", "Direct3D 11", "FIFO", H_DEMO, 61, false},
+    {"Showcase", "Direct3D 11", "FIFO", H_DEMO, 70, false},
+    {"Space", "Direct3D 11", "FIFO", H_DEMO, 120, false},
+    {"Desert", "Direct3D 11", "FIFO", H_DEMO, 82, false},
+    {"Cityscape", "Direct3D 11", "FIFO", H_DEMO, 66, false},
+    {"Cel Shading", "Direct3D 11", "FIFO", H_DEMO, 240, false},
+    {"Matcap", "Direct3D 11", "FIFO", H_DEMO, 256, false},
 };
 static const Test kScaling[] = {
-    {"Combo Card", "Direct3D 11", "d3d11 -> DXVK -> Turnip", "FIFO (vsync off)", H_DX11, 3190, false},
-    {"Zone Plate", "Direct3D 11", "d3d11 -> DXVK -> Turnip", "FIFO (vsync off)", H_DX11, 3200, false},
-    {"Resolution Wedge", "Direct3D 11", "d3d11 -> DXVK -> Turnip", "FIFO (vsync off)", H_DX11, 3195, false},
-    {"Lines & Diagonals", "Direct3D 11", "d3d11 -> DXVK -> Turnip", "FIFO (vsync off)", H_DX11, 3188, false},
-    {"Checkerboard", "Direct3D 11", "d3d11 -> DXVK -> Turnip", "FIFO (vsync off)", H_DX11, 3192, false},
-    {"Hard Edges", "Direct3D 11", "d3d11 -> DXVK -> Turnip", "FIFO (vsync off)", H_DX11, 3186, false},
-    {"Banding Test", "Direct3D 11", "d3d11 -> DXVK -> Turnip", "FIFO (vsync off)", H_DX11, 3180, false},
-    {"Upscaler Test", "Direct3D 11", "d3d11 -> DXVK -> Turnip", "FIFO (vsync off)", H_DX11, 0, false},
+    {"Combo Card", "Direct3D 11", "FIFO (vsync off)", H_DX11, 3190, false},
+    {"Zone Plate", "Direct3D 11", "FIFO (vsync off)", H_DX11, 3200, false},
+    {"Resolution Wedge", "Direct3D 11", "FIFO (vsync off)", H_DX11, 3195, false},
+    {"Lines & Diagonals", "Direct3D 11", "FIFO (vsync off)", H_DX11, 3188, false},
+    {"Checkerboard", "Direct3D 11", "FIFO (vsync off)", H_DX11, 3192, false},
+    {"Hard Edges", "Direct3D 11", "FIFO (vsync off)", H_DX11, 3186, false},
+    {"Banding Test", "Direct3D 11", "FIFO (vsync off)", H_DX11, 3180, false},
+    {"Upscaler Test", "Direct3D 11", "FIFO (vsync off)", H_DX11, 0, false},
     // Opens its own window (second process): --cube dx12 --scene npu.
-    {"NPU Upscaler Test", "Direct3D 12", "d3d12 -> VKD3D -> app upscaler", "Flip discard", H_DX12, 0, true},
+    {"NPU Upscaler Test", "Direct3D 12", "Flip discard", H_DX12, 0, true},
 };
 static const Test kTools[] = {
-    {"GPU Info", "GPU Info", nullptr, nullptr, H_TOOL, 0, true},
-    {"Benchmark", "Benchmark", nullptr, nullptr, H_TOOL, 0, true},
-    {"Disk Speed", "Disk Speed", nullptr, nullptr, H_TOOL, 0, true},
+    {"GPU Info", "GPU Info", nullptr, H_TOOL, 0, true},
+    {"Benchmark", "Benchmark", nullptr, H_TOOL, 0, true},
+    {"Disk Speed", "Disk Speed", nullptr, H_TOOL, 0, true},
 };
 // Display tests. "HDR" is the D3D11 HDR10 test card (hdr_scene.cpp): not a
 // kScenes[] entry, because it swaps its own flip-model swapchain in while selected.
 // "Cursor Test" (tools/cursor-test/cursortest.c) needs a plain window of its own, so
 // its pane opens it as a second process of this exe (--cursortest).
 static const Test kDisplay[] = {
-    {"HDR", "Direct3D 11", "d3d11 -> DXGI HDR10 -> DXVK", "Flip discard (vsync)", H_DX11, 0, false},
-    {"Cursor Test", "Cursor Test", nullptr, nullptr, H_TOOL, 0, true},
+    {"HDR", "Direct3D 11", "Flip discard (vsync)", H_DX11, 0, false},
+    {"Cursor Test", "Cursor Test", nullptr, H_TOOL, 0, true},
 };
 static const Group kGroups[] = {
     {"Graphics Backends", kBackends, (int)(sizeof(kBackends) / sizeof(kBackends[0]))},
@@ -760,6 +847,17 @@ static int g_cur_scene = -1;     // cube kScenes[] index currently init'd (-1 = 
 static int g_cur_draws = 0;      // draw-stress count baked into the current init
 static bool g_scene_ok = false;  // last init succeeded
 static bool g_scene_live = false;  // draw the offscreen image this frame
+
+static RendererInfo active_renderer(const Test *test) {
+    const RendererInfo &r = !strcmp(test->api, "Direct3D 11") ? shell_renderer : embed_renderer;
+    if ((g_scene_live || aio_hdr_is_active()) && r.api && !strcmp(r.api, test->api)) return r;
+    return {test->api, nullptr, "Unknown"};
+}
+
+static void renderer_path(const RendererInfo &r, char *out, size_t cap) {
+    if (r.wrapper) snprintf(out, cap, "%s -> %s -> Vulkan", r.api, r.wrapper);
+    else snprintf(out, cap, "%s", r.api);
+}
 
 // ---- Real render-rate instrumentation (Phase 3) -------------------------------
 // A D3D11 timestamp-disjoint query pair brackets JUST the embedded scene's draws
@@ -2944,11 +3042,14 @@ static void draw_viewport(ImDrawList *dl, ImVec2 o, float w, float h, float fps,
     const char *present_v =
         g_scene_live ? (g_present_vsync ? "FIFO (vsync)" : "Uncapped (0)")
                      : (g_sel->present ? g_sel->present : "FIFO (vsync off)");
+    RendererInfo renderer = active_renderer(g_sel);
+    char path[96];
+    renderer_path(renderer, path, sizeof(path));
     Cell cells[] = {
         {"Resolution", resbuf, false},
         {"Present", present_v, false},
-        {"Translation path", g_sel->path ? g_sel->path : "-", true},
-        {"GPU", "Adreno 750", false},
+        {"Rendering path", path, true},
+        {"GPU", renderer.gpu, false},
     };
     float cx = o.x + 14.0f, cellY = mx.y - 34.0f;
     for (int i = 0; i < 4; ++i) {
@@ -3173,12 +3274,7 @@ static uint64_t aio_wallclock_ms(void) {
     return (t - 116444736000000000ULL) / 10000ULL;
 }
 
-// Compact "<API> · <wrapper>" HUD label derived from AIO's OWN active-test source
-// of truth (the same Test the HUD chip + telemetry strip draw). API short-name
-// collapses "Direct3D N" -> "D3DN"; the wrapper is lifted from the translation
-// path (DXVK / VKD3D / Zink / Turnip, matched in that priority so DX* -> DXVK and
-// D3D12 -> VKD3D win over the trailing "-> Turnip"). Middle dot is the emulator's
-// separator (U+00B7, UTF-8 C2 B7).
+// The HUD uses a short API name and appends the identified wrapper, if any.
 static void aio_hud_build_label(const Test *t, char *out, size_t cap) {
     // Short API name.
     char api[32];
@@ -3186,20 +3282,16 @@ static void aio_hud_build_label(const Test *t, char *out, size_t cap) {
         snprintf(api, sizeof(api), "D3D%s", t->api + 9);   // "Direct3D 11" -> "D3D11"
     else
         snprintf(api, sizeof(api), "%s", t->api ? t->api : "?");
-    // Wrapper from the translation path (priority order matters).
-    const char *wrap = "DXVK";
-    const char *p = t->path ? t->path : "";
-    if      (strstr(p, "DXVK"))   wrap = "DXVK";
-    else if (strstr(p, "VKD3D"))  wrap = "VKD3D";
-    else if (strstr(p, "Zink"))   wrap = "Zink";
-    else if (strstr(p, "Turnip")) wrap = "Turnip";
-    snprintf(out, cap, "%s \xC2\xB7 %s", api, wrap);        // "<API> \u00B7 <wrapper>"
+    const char *wrap = active_renderer(t).wrapper;
+    if (wrap) snprintf(out, cap, "%s \xC2\xB7 %s", api, wrap);
+    else snprintf(out, cap, "%s", api);
 }
 
 // Copy the translation path into a JSON-friendly buffer, rewriting the ASCII
 // "->" arrows into the U+2192 arrow the emulator contract shows.
 static void aio_hud_build_path(const Test *t, char *out, size_t cap) {
-    const char *s = t->path ? t->path : "-";
+    char s[96];
+    renderer_path(active_renderer(t), s, sizeof(s));
     size_t o = 0;
     for (size_t i = 0; s[i] && o + 4 < cap;) {
         if (s[i] == '-' && s[i + 1] == '>') {           // "->" -> "→" (E2 86 92)

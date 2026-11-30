@@ -534,6 +534,7 @@ int aio_dx10_embed_init(int w, int h) {
 
     HRESULT hr = p_create(NULL, D3D10_DRIVER_TYPE_HARDWARE, NULL, 0, D3D10_SDK_VERSION, &g_dev);
     if (aio_embed_failed(hr) || !g_dev) { aio_dx10_embed_cleanup(); return 1; }
+    aio_report_dxgi_device("Direct3D 10", g_dev);
 
     if (!g_compile) {
         HMODULE d3dc = LoadLibraryA("d3dcompiler_47.dll");
