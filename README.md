@@ -21,7 +21,7 @@ dark themes**.
 > professional instrument feel, with a live HUD, a frametime graph, and a telemetry read-out
 > composited over the render.
 >
-> **This is v2.3.2** — the single-window app with an **[HDR test card](#hdr-test-card)**, fullscreen for every test, an unattended `--sweep`, a new **Upscaler Test** chart, a launch command for every test, the **Cursor Test** built in, DX11 scene windows that keep drawing while they are resized, and a Direct3D 8 test that runs on newer DXVK. Grab it from the [Releases](https://github.com/The412Banner/AIO-Graphics-Test/releases) page.
+> **This is v2.4.0** — the single-window app with an **[HDR test card](#hdr-test-card)**, fullscreen for every test, an unattended `--sweep`, an **Upscaler Test** chart, a new **[NPU Upscaler Test](#npu-upscaler-test)** for the in-game upscalers of Bannerlator and DroidDeck, a launch command for every test, the **Cursor Test** built in, DX11 scene windows that keep drawing while they are resized, and a Direct3D 8 test that runs on newer DXVK. Grab it from the [Releases](https://github.com/The412Banner/AIO-Graphics-Test/releases) page.
 
 Forked from Khronos [Vulkan-Tools `vkcube`](https://github.com/KhronosGroup/Vulkan-Tools)
 (`cube.c`, tag `sdk-1.3.239.0`, Apache-2.0). The self-contained pre-codegen base links `vulkan-1`
