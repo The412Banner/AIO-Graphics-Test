@@ -960,3 +960,8 @@ broken-DXVK containers). The default D3D11 path is 100% unchanged; GL is a fallb
 - Built: 85e5c914 (both CreateDevice paths in cube_d3d8.c use DEFAULT). CI build-windows 50844867107 green (64-bit c8cb78bf, 32-bit 96ac3b60).
 - Device test (Odin, Bannerlator, Rust Wayland, 12-21 11:23-11:25 EST): DXVK nightly v3.2.1-11-g104cf5c7 64-bit 3755 avg / 32-bit 3777 avg (cube drawn); DXVK 2.4.1 pre-reg 64-bit 3968 avg (no regression); 0 crashes.
 - Open: merge + release (new version) + Bannerlator bake = user word.
+
+## 2026-12-21 — v2.3.2 RELEASED (stable, Latest)
+- User: "yes and yes" (merge + release + bake into Bannerlator). Fix branch fast-forwarded into main (backup refs/backup/20261221/main-before-d3d8-windowed-interval = 92c0146). Release cut c49f07e (AIO_VERSION v2.3.2, docs/releases/2.3.2.md, README) + notes fix 642d051e (stricter DXVK check is in 2.7.1+, verified via compare).
+- CI build-windows 50846571127 (headSha 642d051e) green; tag 2.3.2 -> 642d051ea77157d2b21d2fc52f0aa40c60c273e4; release.yml 50847005081 green. Assets == build: 64-bit 3693e4c3, 32-bit c23dc6a0, CursorTest ec84fcfc.
+- Next: bake 2.3.2 into Bannerlator's container pattern.
