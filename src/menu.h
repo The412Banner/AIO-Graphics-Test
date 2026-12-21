@@ -6,7 +6,7 @@
 #include <windows.h>
 
 // Current release version, shown in the bottom-right of the shell. Bump on release.
-#define AIO_VERSION "v2.3.1"
+#define AIO_VERSION "v2.3.2"
 
 enum AioMode {
     AIO_MODE_EXIT = 0,
