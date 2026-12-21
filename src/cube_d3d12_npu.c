@@ -485,6 +485,24 @@ static FfxRes ffx_res(ID3D12Resource *r, uint32_t fmt, int w, int h, uint32_t us
     return o;
 }
 
+// Diagnostics, switched on with environment variables (all "1" = on):
+//   AIO_NPU_PROBE    log a hash of one row of the upscaler input and output per frame to
+//                    AIO Results\Benchmark\AIO-Graphics-Test_npu_probe.log
+//   AIO_NPU_RESET    ask the upscaler to reset its history every frame
+//   AIO_NPU_NOJITTER no camera jitter
+//   AIO_NPU_SPLIT    submit the upscale on its own, then copy to the screen in a second submission
+static int env_on(const char *name) {
+    char b[8];
+    DWORD r = GetEnvironmentVariableA(name, b, sizeof(b));
+    return r > 0 && r < sizeof(b) && b[0] == '1';
+}
+static uint32_t fnv1a(const unsigned char *p, size_t n) {
+    uint32_t h = 2166136261u;
+    for (size_t i = 0; i < n; i++) h = (h ^ p[i]) * 16777619u;
+    return h;
+}
+static UINT align_up(UINT v, UINT a) { return (v + a - 1u) / a * a; }
+
 // ---------------------------------------------------------------- the test
 typedef struct {
     HMODULE lib;
@@ -906,6 +924,31 @@ int aio_run_d3d12_npu(HINSTANCE hinst, int quality, int windowed) {
         qh.Count = FRAME_COUNT * 2;
         ID3D12Device_CreateQueryHeap(dev, &qh, &IID_ID3D12QueryHeap, (void **)&tsHeap);
     }
+    const int dbgProbe = env_on("AIO_NPU_PROBE"), dbgReset = env_on("AIO_NPU_RESET");
+    const int dbgNoJitter = env_on("AIO_NPU_NOJITTER"), dbgSplit = env_on("AIO_NPU_SPLIT");
+    const UINT probeStride = align_up((UINT)((ow * 4 > rw * 8) ? ow * 4 : rw * 8), 512u);
+    ID3D12Resource *probeBuf = dbgProbe ? make_buffer(dev, D3D12_HEAP_TYPE_READBACK,
+                                                      (UINT64)FRAME_COUNT * 2u * probeStride,
+                                                      D3D12_RESOURCE_STATE_COPY_DEST)
+                                        : NULL;
+    unsigned char *probePtr = NULL;
+    if (probeBuf) ID3D12Resource_Map(probeBuf, 0, NULL, (void **)&probePtr);
+    FILE *probeLog = NULL;
+    if (probePtr) {
+        char lp[400];
+        aio_results_path("Benchmark", "AIO-Graphics-Test_npu_probe.log", lp, sizeof(lp));
+        probeLog = fopen(lp, "w");
+        if (probeLog)
+            fprintf(probeLog, "# %s  %dx%d -> %dx%d  reset=%d nojitter=%d split=%d\n"
+                              "# frame simT rc jx jy in_hash out_hash\n",
+                    up.name, rw, rh, ow, oh, dbgReset, dbgNoJitter, dbgSplit);
+    }
+    uint64_t probeFrame[FRAME_COUNT] = {0};
+    double probeSimT[FRAME_COUNT] = {0};
+    uint32_t probeRc[FRAME_COUNT] = {0};
+    float probeJ[FRAME_COUNT][2];
+    int probeValid[FRAME_COUNT] = {0};
+    memset(probeJ, 0, sizeof(probeJ));
     UINT64 tsFreq = 0;
     ID3D12CommandQueue_GetTimestampFrequency(queue, &tsFreq);
     if (!vbo || !cbo || !cbptr) {
@@ -977,6 +1020,14 @@ int aio_run_d3d12_npu(HINSTANCE hinst, int quality, int windowed) {
             ID3D12Fence_SetEventOnCompletion(fence, frameFence[slot], fenceEvent);
             WaitForSingleObject(fenceEvent, INFINITE);
         }
+        if (probeValid[slot] && probeLog) {
+            const unsigned char *pin = probePtr + (size_t)slot * 2u * probeStride;
+            const unsigned char *pout = pin + probeStride;
+            fprintf(probeLog, "%llu %.3f %u %.3f %.3f %08x %08x\n", (unsigned long long)probeFrame[slot],
+                    probeSimT[slot], probeRc[slot], probeJ[slot][0], probeJ[slot][1],
+                    fnv1a(pin, (size_t)rw * 8u), fnv1a(pout, (size_t)ow * 4u));
+            probeValid[slot] = 0;
+        }
         if (tsValid[slot] && tsptr && tsFreq) {
             UINT64 a = tsptr[slot * 2], b = tsptr[slot * 2 + 1];
             if (b > a) {
@@ -1015,7 +1066,7 @@ int aio_run_d3d12_npu(HINSTANCE hinst, int quality, int windowed) {
         }
 
         float jx = 0.0f, jy = 0.0f;
-        if (up.ctx && !failed) upscaler_jitter(&up, frames, &jx, &jy);
+        if (up.ctx && !failed && !dbgNoJitter) upscaler_jitter(&up, frames, &jx, &jy);
         float jndc[2] = {2.0f * jx / (float)rw, -2.0f * jy / (float)rh};
         for (int k = 0; k < DRAWS_PER_FRAME; k++) {
             DrawCB cb;
@@ -1073,6 +1124,7 @@ int aio_run_d3d12_npu(HINSTANCE hinst, int quality, int windowed) {
         transition(cl, texDep, &stDep, srvState);
         if (tsHeap) ID3D12GraphicsCommandList_EndQuery(cl, tsHeap, D3D12_QUERY_TYPE_TIMESTAMP, slot * 2);
         int stretched = 1;
+        probeRc[slot] = 9999u;  // = plain stretch this frame
         if (up.ctx && !failed) {
             transition(cl, texOut, &stOut, D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
             FfxDispatchUpscale d;
@@ -1097,12 +1149,19 @@ int aio_run_d3d12_npu(HINSTANCE hinst, int quality, int windowed) {
             d.upscaleSize.height = (uint32_t)oh;
             d.frameTimeDelta = (float)((frames > 0) ? dtMs : 16.6);
             d.preExposure = 1.0f;
-            d.reset = (frames == 0);
+            d.reset = (frames == 0) || dbgReset;
             d.cameraNear = zn;
             d.cameraFar = zf;
             d.cameraFovAngleVertical = fovy;
             d.viewSpaceToMetersFactor = 1.0f;
             uint32_t rc = up.dispatch(&up.ctx, &d.header);
+            probeRc[slot] = rc;
+            if (rc == FFX_RETURN_OK && dbgSplit) {
+                ID3D12GraphicsCommandList_Close(cl);
+                ID3D12CommandList *one[1] = {(ID3D12CommandList *)cl};
+                ID3D12CommandQueue_ExecuteCommandLists(queue, 1, one);
+                ID3D12GraphicsCommandList_Reset(cl, alloc[slot], NULL);
+            }
             if (rc == FFX_RETURN_OK) {
                 stretched = 0;
             } else {
@@ -1137,6 +1196,34 @@ int aio_run_d3d12_npu(HINSTANCE hinst, int quality, int windowed) {
         transition(cl, backbuf[bi], &stBack, D3D12_RESOURCE_STATE_COPY_DEST);
         ID3D12GraphicsCommandList_CopyResource(cl, backbuf[bi], texOut);
         transition(cl, backbuf[bi], &stBack, D3D12_RESOURCE_STATE_PRESENT);
+        if (probePtr) {
+            // One middle row of the input (colour) and of the output, into this slot's readback area.
+            transition(cl, texCol, &stCol, D3D12_RESOURCE_STATE_COPY_SOURCE);
+            for (int which = 0; which < 2; which++) {
+                D3D12_TEXTURE_COPY_LOCATION dst, src;
+                memset(&dst, 0, sizeof(dst));
+                memset(&src, 0, sizeof(src));
+                src.pResource = which ? texOut : texCol;
+                src.Type = D3D12_TEXTURE_COPY_TYPE_SUBRESOURCE_INDEX;
+                dst.pResource = probeBuf;
+                dst.Type = D3D12_TEXTURE_COPY_TYPE_PLACED_FOOTPRINT;
+                dst.PlacedFootprint.Offset = ((UINT64)slot * 2u + (UINT64)which) * probeStride;
+                dst.PlacedFootprint.Footprint.Format =
+                    which ? DXGI_FORMAT_R8G8B8A8_UNORM : DXGI_FORMAT_R16G16B16A16_FLOAT;
+                dst.PlacedFootprint.Footprint.Width = (UINT)(which ? ow : rw);
+                dst.PlacedFootprint.Footprint.Height = 1;
+                dst.PlacedFootprint.Footprint.Depth = 1;
+                dst.PlacedFootprint.Footprint.RowPitch = probeStride;
+                int row = which ? oh / 2 : rh / 2;
+                D3D12_BOX box = {0, (UINT)row, 0, (UINT)(which ? ow : rw), (UINT)row + 1u, 1};
+                ID3D12GraphicsCommandList_CopyTextureRegion(cl, &dst, 0, 0, 0, &src, &box);
+            }
+            probeFrame[slot] = frames;
+            probeSimT[slot] = simT;
+            probeJ[slot][0] = jx;
+            probeJ[slot][1] = jy;
+            probeValid[slot] = 1;
+        }
         ID3D12GraphicsCommandList_Close(cl);
         ID3D12CommandList *lists[1] = {(ID3D12CommandList *)cl};
         ID3D12CommandQueue_ExecuteCommandLists(queue, 1, lists);
@@ -1232,6 +1319,8 @@ int aio_run_d3d12_npu(HINSTANCE hinst, int quality, int windowed) {
         if (alloc[i]) ID3D12CommandAllocator_Release(alloc[i]);
     if (tsHeap) ID3D12QueryHeap_Release(tsHeap);
     if (tsBuf) ID3D12Resource_Release(tsBuf);
+    if (probeLog) fclose(probeLog);
+    if (probeBuf) ID3D12Resource_Release(probeBuf);
     if (cbo) ID3D12Resource_Release(cbo);
     if (vbo) ID3D12Resource_Release(vbo);
     ID3D12PipelineState_Release(psoScene);
