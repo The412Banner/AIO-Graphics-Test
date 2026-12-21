@@ -491,6 +491,7 @@ static FfxRes ffx_res(ID3D12Resource *r, uint32_t fmt, int w, int h, uint32_t us
 //   AIO_NPU_RESET    ask the upscaler to reset its history every frame
 //   AIO_NPU_NOJITTER no camera jitter
 //   AIO_NPU_SPLIT    submit the upscale on its own, then copy to the screen in a second submission
+//   AIO_NPU_NOHUD    no on-screen status window (the line at the top is a separate window)
 static int env_on(const char *name) {
     char b[8];
     DWORD r = GetEnvironmentVariableA(name, b, sizeof(b));
@@ -987,8 +988,11 @@ int aio_run_d3d12_npu(HINSTANCE hinst, int quality, int windowed) {
     int upMsCount = 0;
     double upMsShown = -1.0;
 
-    aio_hud_create(hinst);
-    aio_hud_update(hwnd, "NPU Upscaler Test  -  starting...");
+    const int dbgNoHud = env_on("AIO_NPU_NOHUD");
+    if (!dbgNoHud) {
+        aio_hud_create(hinst);
+        aio_hud_update(hwnd, "NPU Upscaler Test  -  starting...");
+    }
     int bench_on = aio_bench_active();
     LARGE_INTEGER qpf, start, prev;
     QueryPerformanceFrequency(&qpf);
@@ -1263,7 +1267,7 @@ int aio_run_d3d12_npu(HINSTANCE hinst, int quality, int windowed) {
             else
                 snprintf(hud, sizeof(hud), "NPU Upscaler   %s%s   %dx%d -> %dx%d   %.0f FPS   %s%s", up.name,
                          up.ctx ? "" : ", plain stretch", rw, rh, ow, oh, fps, ms, paused ? "   PAUSED" : "");
-            aio_hud_update(hwnd, hud);
+            if (!dbgNoHud) aio_hud_update(hwnd, hud);
             last_ms = now_ms;
             last_frame = frames;
         }
@@ -1310,7 +1314,7 @@ int aio_run_d3d12_npu(HINSTANCE hinst, int quality, int windowed) {
         WaitForSingleObject(fenceEvent, INFINITE);
     }
     upscaler_close(&up);
-    aio_hud_destroy();
+    if (!dbgNoHud) aio_hud_destroy();
 
     if (fenceEvent) CloseHandle(fenceEvent);
     if (fence) ID3D12Fence_Release(fence);
