@@ -82,18 +82,20 @@ jobs:
           cp dl64/AIO-Graphics-Test-64bit.exe out/AIO-Graphics-Test-64bit.exe
           cp dl32/AIO-Graphics-Test-32bit.exe out/AIO-Graphics-Test-32bit.exe
           cp dlct/CursorTest.exe out/CursorTest.exe
+          # Stand-in for the NPU Upscaler Test; Bannerlator / DroidDeck look for it next to the exe.
+          cp dl64/amd_fidelityfx_dx12.dll out/amd_fidelityfx_dx12.dll
           ls -l out
-          (cd out && sha256sum AIO-Graphics-Test-32bit.exe AIO-Graphics-Test-64bit.exe CursorTest.exe) | tee sha256.txt
+          (cd out && sha256sum AIO-Graphics-Test-32bit.exe AIO-Graphics-Test-64bit.exe CursorTest.exe amd_fidelityfx_dx12.dll) | tee sha256.txt
 
       - name: Publish the release (marked Latest)
         run: |
           set -euo pipefail
           if gh release view "$TAG" -R "$REPO" >/dev/null 2>&1; then
             # A re-run: replace the assets and refresh title, notes and the Latest flag.
-            gh release upload "$TAG" -R "$REPO" out/AIO-Graphics-Test-32bit.exe out/AIO-Graphics-Test-64bit.exe out/CursorTest.exe --clobber
+            gh release upload "$TAG" -R "$REPO" out/AIO-Graphics-Test-32bit.exe out/AIO-Graphics-Test-64bit.exe out/CursorTest.exe out/amd_fidelityfx_dx12.dll --clobber
             gh release edit "$TAG" -R "$REPO" --title "$TITLE" --notes-file "$NOTES" --latest
           else
-            gh release create "$TAG" -R "$REPO" out/AIO-Graphics-Test-32bit.exe out/AIO-Graphics-Test-64bit.exe out/CursorTest.exe \
+            gh release create "$TAG" -R "$REPO" out/AIO-Graphics-Test-32bit.exe out/AIO-Graphics-Test-64bit.exe out/CursorTest.exe out/amd_fidelityfx_dx12.dll \
               --verify-tag --title "$TITLE" --notes-file "$NOTES" --latest
           fi
 
@@ -103,8 +105,8 @@ jobs:
           RUN: ${{ steps.build.outputs.run }}
         run: |
           set -euo pipefail
-          gh release download "$TAG" -R "$REPO" -D check -p 'AIO-Graphics-Test-*bit.exe' -p 'CursorTest.exe'
-          (cd check && sha256sum AIO-Graphics-Test-32bit.exe AIO-Graphics-Test-64bit.exe CursorTest.exe) > published.txt
+          gh release download "$TAG" -R "$REPO" -D check -p 'AIO-Graphics-Test-*bit.exe' -p 'CursorTest.exe' -p 'amd_fidelityfx_dx12.dll'
+          (cd check && sha256sum AIO-Graphics-Test-32bit.exe AIO-Graphics-Test-64bit.exe CursorTest.exe amd_fidelityfx_dx12.dll) > published.txt
           diff sha256.txt published.txt || { echo "::error::published assets differ from build run $RUN"; exit 1; }
           latest=$(gh api "repos/$REPO/releases/latest" --jq .tag_name)
           [ "$latest" = "$TAG" ] || { echo "::error::Latest release is $latest, not $TAG"; exit 1; }
