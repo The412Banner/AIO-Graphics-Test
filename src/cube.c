@@ -68,6 +68,7 @@
 #include "cube_gl.h"     // AIO Graphics Test: OpenGL cube backend
 #include "cube_d3d11.h"  // AIO Graphics Test: Direct3D 11 (DXVK) cube backend
 #include "cube_d3d12.h"  // AIO Graphics Test: Direct3D 12 (VKD3D) cube backend
+#include "cube_d3d12_npu.h"  // AIO Graphics Test: NPU Upscaler Test (D3D12 + FidelityFX API)
 #include "cube_d3d10.h"  // AIO Graphics Test: Direct3D 10 (DXVK) cube backend
 #include "cube_d3d9.h"   // AIO Graphics Test: Direct3D 9 (DXVK) cube backend
 #include "cube_d3d8.h"   // AIO Graphics Test: Direct3D 8 (DXVK d3d8 wrapper) cube backend
@@ -4925,6 +4926,19 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPSTR pCmdLine,
             return rc;
         }
         if (strcmp(api, "dx12") == 0) {
+            // --scene npu: NPU Upscaler Test (--quality quality|balanced|performance|ultra,
+            // --window for a 1280x720 window instead of the whole screen).
+            const char *scene12 = NULL, *quality12 = NULL;
+            for (int iii = 0; iii < argc - 1; iii++) {
+                if (argv && argv[iii] && strcmp(argv[iii], "--scene") == 0) scene12 = argv[iii + 1];
+                if (argv && argv[iii] && strcmp(argv[iii], "--quality") == 0) quality12 = argv[iii + 1];
+            }
+            if (scene12 && strcmp(scene12, "npu") == 0) {
+                int q = aio_npu_quality_from_name(quality12);
+                int rc = aio_run_d3d12_npu(hInstance, (q < 0) ? 2 : q, AIO_CLI_HAS("--window"));
+                AIO_FREE_ARGV();
+                return rc;
+            }
             int rc = aio_run_d3d12_cube(hInstance);
             AIO_FREE_ARGV();
             return rc;

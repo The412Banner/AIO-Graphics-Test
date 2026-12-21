@@ -62,7 +62,7 @@ jobs:
 
       - name: Compile objects
         run: |
-          for f in cube gpuinfo menu bench hud disk cube_gl cube_d3d11 cube_d3d12 \
+          for f in cube gpuinfo menu bench hud disk cube_gl cube_d3d11 cube_d3d12 cube_d3d12_npu \
                    cube_d3d10 cube_d3d9 cube_d3d8 cube_ddraw watchdog; do
             # -mno-avx/-mno-avx2: the container's FEX/arm64ec x86 JIT can't execute
             # AVX; GCC otherwise emits AVX in the auto-vectorized/CRT-init paths,
@@ -154,7 +154,7 @@ jobs:
           # (core Wine DLLs) are the only extra static imports, pulled in by ImGui's
           # Win32 backend.
           ${{ matrix.prefix }}-g++ \
-            cube.o gpuinfo.o menu.o bench.o hud.o disk.o cube_gl.o cube_d3d11.o cube_d3d12.o \
+            cube.o gpuinfo.o menu.o bench.o hud.o disk.o cube_gl.o cube_d3d11.o cube_d3d12.o cube_d3d12_npu.o \
             cube_d3d10.o cube_d3d9.o cube_d3d8.o cube_ddraw.o watchdog.o cursortest.o app_res.o \
             imgui.o imgui_draw.o imgui_tables.o imgui_widgets.o \
             imgui_impl_dx11.o imgui_impl_opengl3.o imgui_impl_win32.o shell_imgui.o hdr_scene.o \
