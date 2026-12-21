@@ -215,8 +215,10 @@ int aio_run_d3d8_cube(HINSTANCE hinst) {
     pp.BackBufferCount = 1;
     pp.EnableAutoDepthStencil = TRUE;
     pp.AutoDepthStencilFormat = D3DFMT_D24S8;
-    pp.FullScreen_PresentationInterval =
-        aio_vsync ? D3DPRESENT_INTERVAL_ONE : D3DPRESENT_INTERVAL_IMMEDIATE;
+    // Windowed D3D8 only accepts D3DPRESENT_INTERVAL_DEFAULT here: Windows (and DXVK 3.x,
+    // d3d8_interface.cpp ValidatePresentationParameters) fail CreateDevice with
+    // D3DERR_INVALIDCALL otherwise. A windowed D3D8 present is immediate either way.
+    pp.FullScreen_PresentationInterval = D3DPRESENT_INTERVAL_DEFAULT;
     pp.hDeviceWindow = hwnd;
 
     IDirect3DDevice8 *dev = NULL;
@@ -401,7 +403,8 @@ int aio_dx8_embed_init(int w, int h) {
     pp.EnableAutoDepthStencil = TRUE;
     pp.AutoDepthStencilFormat = D3DFMT_D24S8;
     pp.hDeviceWindow = g_embed_hwnd;
-    pp.FullScreen_PresentationInterval = D3DPRESENT_INTERVAL_IMMEDIATE;
+    // Windowed: must be D3DPRESENT_INTERVAL_DEFAULT (see aio_run_d3d8_cube).
+    pp.FullScreen_PresentationInterval = D3DPRESENT_INTERVAL_DEFAULT;
 
     HRESULT hr = IDirect3D8_CreateDevice(g_embed_d3d, D3DADAPTER_DEFAULT, D3DDEVTYPE_HAL,
                                          g_embed_hwnd, D3DCREATE_HARDWARE_VERTEXPROCESSING, &pp,
