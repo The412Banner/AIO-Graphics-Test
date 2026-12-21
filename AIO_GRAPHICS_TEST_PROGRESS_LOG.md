@@ -954,3 +954,9 @@ broken-DXVK containers). The default D3D11 path is 100% unchanged; GL is a fallb
   into "From a command prompt or Wine terminal" fold-outs; new "Where to paste the arguments" list
   (DroidDeck launch options, Steam Properties > Launch options, Winlator/Bannerlator exec arguments, plain Wine).
   Same change in the 2.2.0 release body, the README section and docs/releases/2.2.0.md.
+
+## 2026-12-21 — D3D8 windowed present interval fix (fix/d3d8-windowed-interval, device-proven, NOT merged)
+- Why: `--cube dx8` failed with "Could not create a Direct3D 8 device" on DXVK 3.x (Odin, Elite). Cause: windowed D3D8 devices passed FullScreen_PresentationInterval = IMMEDIATE (ONE with --vsync); D3D8 only allows D3DPRESENT_INTERVAL_DEFAULT when windowed, and DXVK 3.x returns D3DERR_INVALIDCALL like Windows (d3d8_interface.cpp ValidatePresentationParameters, DXVK commit fdf0d9d4fd). DXVK 2.4.1 only warned.
+- Built: 85e5c914 (both CreateDevice paths in cube_d3d8.c use DEFAULT). CI build-windows 50844867107 green (64-bit c8cb78bf, 32-bit 96ac3b60).
+- Device test (Odin, Bannerlator, Rust Wayland, 12-21 11:23-11:25 EST): DXVK nightly v3.2.1-11-g104cf5c7 64-bit 3755 avg / 32-bit 3777 avg (cube drawn); DXVK 2.4.1 pre-reg 64-bit 3968 avg (no regression); 0 crashes.
+- Open: merge + release (new version) + Bannerlator bake = user word.
