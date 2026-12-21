@@ -21,6 +21,16 @@ DirectX SDK sample *data* (meshes, textures, caustics) — see the dedicated sec
   Licensed under **Apache-2.0** (see the header in `src/cube.c` and `LICENSE`).
   https://github.com/KhronosGroup/Vulkan-Tools
 
+## APIs we call (declared, not bundled)
+
+- **AMD FidelityFX API** — the NPU Upscaler Test (`src/cube_d3d12_npu.c`) calls `ffxCreateContext` /
+  `ffxQuery` / `ffxDispatch`; the structures are declared from the published API.
+  https://github.com/GPUOpen-LibrariesAndSDKs/FidelityFX-SDK
+  `tools/ffx-standin` is our own stand-in `amd_fidelityfx_dx12.dll` (answers "no provider").
+- Reference for what Bannerlator / DroidDeck accept: the DroidDeck upscaler bridge
+  (https://github.com/Droid-Deck/DroidDeck, `tools/upscale/bridges/wl_ffx_bridge.c`), itself from
+  michaelisomer-cyber's Winlator-NeuralScale (https://github.com/michaelisomer-cyber/Winlator-NeuralScale).
+
 ## Build-time dependencies (fetched in CI, not vendored)
 
 - **Vulkan-Headers**, **Vulkan-Loader** — © The Khronos Group, Apache-2.0.

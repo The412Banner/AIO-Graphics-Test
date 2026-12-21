@@ -278,6 +278,24 @@ HDR needs DXVK with HDR enabled (`DXVK_HDR=1`; Bannerlator sets it when its HDR 
 on) and a screen that offers HDR10. To open the app straight on the card (e.g. from a Start-menu
 shortcut), launch it with **`--hdr`**.
 
+## NPU Upscaler Test
+
+**Scaling Tests → NPU Upscaler Test** checks the in-game upscaler of Bannerlator and DroidDeck (FSR 4 on
+the Qualcomm NPU, or their GPU engines) without a big game. It opens a Direct3D 12 window with a moving,
+lit cube scene, draws it below the window size, and hands it to the AMD FidelityFX API the way an FSR game
+does: colour, depth, motion vectors and camera jitter.
+
+- Turn on the in-game upscaler for this program in the app first (Auto finds it, because
+  `amd_fidelityfx_dx12.dll` sits next to the exe). The app then swaps in its own upscaler and its overlay
+  shows which engine runs.
+- With the upscaler off you get a plain stretch, so you can compare on and off.
+- The line at the top shows the upscaler that answered, render size → window size, FPS and the upscale
+  time on the GPU. **Space** pauses the motion (for still pictures), **Esc** closes.
+- `--quality quality|balanced|performance|ultra` (default performance, half size each way), `--window`
+  for a 1280x720 window instead of the whole screen, `--bench <sec>` for a timed run; the run also writes
+  `AIO Results\Benchmark\AIO-Graphics-Test_npu_upscaler.txt` with the upscaler and sizes.
+- 64-bit only: the 32-bit exe opens the test but always shows the plain stretch.
+
 ## CLI shortcuts
 
 The single-window app is the primary interface, but the individual backends are still scriptable for
@@ -293,6 +311,7 @@ power users and automation:
 | `--cube ddraw2d` | The pure-2D DirectDraw blit test (`dx7` = the DirectDraw 3D cube) |
 | `--cube vk --scene phong\|meshshader` | Native-VK Phong-lit cube, or the mesh-shader probe |
 | `--cube dx11 --scene <name>` | Pick a DX11 scene. **Pipeline:** `spin` `textured` `instanced` `tess` `compute` `dolphin` `gsexplode` `atomics` `drawstress`. **Showcases:** `space` `city` `desert` `nebula2` `ocean2` `showcase` `raymarch` `ocean` `mandelbulb` `nebula` `cel` `matcap`. **Interactive:** `freelook` `planet`. **Scaling tests:** `scaletest_combo` `scaletest_zoneplate` `scaletest_wedge` `scaletest_grid` `scaletest_checker` `scaletest_edges` `banding` `upscale` |
+| `--cube dx12 --scene npu` | The [NPU Upscaler Test](#npu-upscaler-test) (`--quality q\|b\|p\|u`, `--window`) |
 | `--cube dx11 --scene drawstress --draws <n>` | Draw-stress with N draws (128 / 256 / 512 / 1024 / 2048) |
 | `--width <w> --height <h>` | DX11 scenes: window client size in pixels (either one alone keeps 640 / 480 for the other). Default: the 640x480 window |
 | `--fullscreen` | With `--cube dx11`: one borderless window over the whole Wine desktop, at its size. Without `--cube`: the app opens in its true fullscreen |
@@ -357,6 +376,7 @@ power users and automation:
 | Hard Edges | `--cube dx11 --scene scaletest_edges` |
 | Banding Test | `--cube dx11 --scene banding` |
 | Upscaler Test | `--cube dx11 --scene upscale` (`--motion` for the moving version) |
+| NPU Upscaler Test | `--cube dx12 --scene npu` (`--quality quality\|balanced\|performance\|ultra`, `--window`) |
 | **Tools** | |
 | GPU Info | `--open gpu-info` (`--gpuinfo` writes the text report and exits) |
 | Benchmark | `--open benchmark` (`--sweep 15` runs the backends unattended) |
@@ -617,6 +637,12 @@ It stands on open-source graphics work and was informed by the `3d-tests` refere
   **[Inter](https://github.com/rsms/inter)** (SIL OFL, © The Inter Project Authors) — the embedded UI
   fonts.
 - **DXVK** and **VKD3D-Proton** — the translation layers this tool exercises (not bundled).
+- **[AMD FidelityFX API](https://github.com/GPUOpen-LibrariesAndSDKs/FidelityFX-SDK)** — the NPU Upscaler
+  Test calls it; its structures are declared from the published API (no AMD files bundled; the
+  `amd_fidelityfx_dx12.dll` next to the exe is our own stand-in). The
+  [DroidDeck](https://github.com/Droid-Deck/DroidDeck) upscaler bridge (from
+  [Winlator-NeuralScale](https://github.com/michaelisomer-cyber/Winlator-NeuralScale)) was the reference for what
+  the apps accept.
 
 **DolphinVS assets** — the Dolphin scene embeds the original Microsoft *DolphinVS* DirectX SDK
 sample data (dolphin + seafloor meshes, textures, and the 32-frame caustics), parsed into

@@ -965,3 +965,11 @@ broken-DXVK containers). The default D3D11 path is 100% unchanged; GL is a fallb
 - User: "yes and yes" (merge + release + bake into Bannerlator). Fix branch fast-forwarded into main (backup refs/backup/20261221/main-before-d3d8-windowed-interval = 92c0146). Release cut c49f07e (AIO_VERSION v2.3.2, docs/releases/2.3.2.md, README) + notes fix 642d051e (stricter DXVK check is in 2.7.1+, verified via compare).
 - CI build-windows 50846571127 (headSha 642d051e) green; tag 2.3.2 -> 642d051ea77157d2b21d2fc52f0aa40c60c273e4; release.yml 50847005081 green. Assets == build: 64-bit 3693e4c3, 32-bit c23dc6a0, CursorTest ec84fcfc.
 - Next: bake 2.3.2 into Bannerlator's container pattern.
+
+## 2026-12-21 — NPU Upscaler Test (feat/npu-upscaler-test, CI building, NOT device-tested)
+- Why: user wants a simple modern cube test in AIO for the NPU upscaling built into Bannerlator and DroidDeck (FSR 4 on the NPU); until now only big games (Horizon Zero Dawn, Cyberpunk) or NVIDIA/Intel demos could exercise it. User: "do it" to the design.
+- Facts checked: both apps switch on their bridge only for programs that ask for DLSS/XeSS/FSR; both scan the game folder for amd_fidelityfx_dx12.dll and friends (DroidDeck UpscalerDllScan.kt, Bannerlator NeuralScaleGameScan.kt) and load their Wine-builtin bridge with `=b,n` (beats a local copy). DroidDeck wl_ffx_bridge.c: FFX API IDs, D3D12 via vkd3d interop, MV = raw * motionVectorScale in render pixels (layer fsr4_builtin.c).
+- Built: design + plan (docs/superpowers), 990653f stand-in amd_fidelityfx_dx12.dll (tools/ffx-standin, 64-bit, export check in CI), b2a307a src/cube_d3d12_npu.c (`--cube dx12 --scene npu`, --quality, --window, --bench, fallback stretch, timestamps), shell row "NPU Upscaler Test" in Scaling Tests (opens its own window), README + CREDITS. Local mingw -Wall -Wextra compile clean (cube_d3d12_npu.c, shell_imgui.cpp).
+- CI: build-windows 50865769288 (headSha b2a307a) green both legs, stand-in exports checked in the log.
+- Open: device test on the Odin (Bannerlator, then DroidDeck), merge + release + Bannerlator bake (bake must copy amd_fidelityfx_dx12.dll next to the exe) = user word.
+

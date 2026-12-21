@@ -8,6 +8,7 @@ on:
       - 'src/**'
       - 'cmake/**'
       - 'tools/cursor-test/**'
+      - 'tools/ffx-standin/**'
       - '.github/workflows/build-windows.yml'
 
 jobs:
