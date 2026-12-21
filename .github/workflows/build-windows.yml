@@ -165,6 +165,20 @@ jobs:
             -static-libstdc++ -static-libgcc
           file ${{ matrix.out }}
 
+      # Stand-in amd_fidelityfx_dx12.dll for the NPU Upscaler Test (64-bit only: the
+      # Bannerlator / DroidDeck upscaler bridges that replace it are 64-bit).
+      - name: Build amd_fidelityfx_dx12.dll stand-in
+        if: matrix.arch == 'x86_64'
+        run: |
+          ${{ matrix.prefix }}-gcc -shared -O2 -s -Wall -Wextra -Werror -mno-avx -mno-avx2 \
+            -o amd_fidelityfx_dx12.dll tools/ffx-standin/ffx_standin.c tools/ffx-standin/ffx_standin.def \
+            -Wl,--no-insert-timestamp
+          got="$(${{ matrix.prefix }}-objdump -p amd_fidelityfx_dx12.dll \
+            | sed -n '/Ordinal\/Name Pointer/,/^$/p' | awk '$NF ~ /^ffx/ {print $NF}' | sort | tr '\n' ' ')"
+          echo "exports: $got"
+          [ "$got" = "ffxConfigure ffxCreateContext ffxDestroyContext ffxDispatch ffxQuery " ] \
+            || { echo "amd_fidelityfx_dx12.dll export list differs"; exit 1; }
+
       - name: Upload artifact
         uses: actions/upload-artifact@v4
         with:
@@ -172,6 +186,7 @@ jobs:
           path: |
             ${{ matrix.out }}
             vk/bin/vulkan-1.dll
+            amd_fidelityfx_dx12.dll
 
       # CursorTest (tools/cursor-test): a separate small 64-bit exe, built here so one
       # run carries every exe a release publishes.

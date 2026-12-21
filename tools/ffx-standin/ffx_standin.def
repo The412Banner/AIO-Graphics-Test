@@ -1,0 +1,7 @@
+LIBRARY amd_fidelityfx_dx12.dll
+EXPORTS
+    ffxCreateContext
+    ffxDestroyContext
+    ffxConfigure
+    ffxQuery
+    ffxDispatch
