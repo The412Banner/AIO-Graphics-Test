@@ -1,3 +1,24 @@
+## 2026-12-24 — DirectX error codes in failure messages + fork review (feat/dx-error-codes, NOT merged)
+- Why: issue #2 (closed as fixed in 2.3.2 / 2.4.0) also asked for the HRESULT in the "Could not create a device" box; the
+  user wants it in the next version.
+- Built: 11d7236 + d185b98. src/hr_text.h names the common codes (values checked against the mingw headers). Error boxes of
+  D3D7/8/9/10/11/12, DirectDraw and the NPU test end with "Error code: 0x... (NAME)". The in-window notice shows the code of
+  the embedded backend (aio_embed_hr), and the diag log line "switch: init end" carries it. The text no longer blames a
+  missing DLL when the DLL loaded but refused the request.
+- CI: 51581762239 (11d7236) green; d185b98 = 51583048803.
+- Test on a GitHub runner (branch tmp/wine-check, Wine 9 + Xvfb, Direct3D switched off with renderer=no3d), run 51582456822:
+  boxes show a code for D3D7-12 (64-bit) and D3D7-11 (32-bit); notice shows it for D3D8/9/10/12; with Direct3D on, the
+  D3D7-11 cubes still draw. DirectDraw notice had no code -> d185b98.
+- NOT tested on a phone (Bannerlator / DroidDeck).
+- Forks read (7 listed; orbisai0security returns 404): only two have new work.
+  - Droid-VM (8 commits, 11-30): real GPU name and real DXVK / VKD3D / Zink detection, high-DPI scaling, native ARM64 build.
+    Ours is hard-coded: "Adreno 750" and "-> DXVK -> Turnip" show on any machine (seen on the runner), and the list's fps
+    numbers are fixed values. Merging conflicts in shell_imgui.cpp.
+  - mihsian77 (Chinese version, 112 commits, on 2.4.0, own v2.4.0 release): full translation, Cancel button for the disk
+    test, "1%22" label fix, start-up check under Wine. Its claim that our 32-bit exe asserts on the first frame did NOT
+    reproduce under Wine 9 (release 2.4.0, D3D11 and OpenGL hosts); its HDR resize claim was not checked.
+- Open: merge + phone test = user word; which fork parts to bring in = user pick; delete tmp/wine-check = user word.
+
 ## 2026-11-24 20:11 EST — RELEASE v2.3.0 (stable, Latest)
 - Merged: backup refs/backup/20261124/main-before-2.3.0 = 0f71730; main fast-forwarded to 5dce8b79 (feat/upscaler-test-scene;
   differs from the built commit 68cdcf81 only in this log).
