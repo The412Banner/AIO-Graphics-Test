@@ -13,8 +13,10 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { set: ddraw64, arch: win64 }
-          - { set: ddrawok, arch: win64 }
+          - { set: gl, arch: win64 }
+          - { set: dx, arch: win64 }
+          - { set: disk, arch: win64 }
+          - { set: dxvk, arch: win64 }
     name: ${{ matrix.set }}
     steps:
       - name: Get exes and Wine
@@ -23,12 +25,14 @@ jobs:
           set -e
           R=${{ github.repository }}
           mkdir rel new
+          NEW=51590048190
+          for i in $(seq 1 60); do gh api repos/$R/actions/runs/$NEW/artifacts --jq '.artifacts[].name' | grep -q windows-64bit && break; sleep 8; done
           gh release download 2.4.0 -R $R -D rel -p '*bit.exe'
-          gh run download 51583048803 -R $R -n AIO-Graphics-Test-windows-64bit -D new/64
+          gh run download $NEW -R $R -n AIO-Graphics-Test-windows-64bit -D new/64
           sha256sum rel/*.exe new/*/*.exe
           sudo dpkg --add-architecture i386
           sudo apt-get update -q
-          sudo apt-get install -y -q --install-recommends wine wine64 wine32:i386 xvfb imagemagick \
+          sudo apt-get install -y -q --install-recommends xdotool mesa-vulkan-drivers mesa-vulkan-drivers:i386 wine wine64 wine32:i386 xvfb imagemagick \
             libgl1-mesa-dri libglx-mesa0 libgl1-mesa-dri:i386 libglx-mesa0:i386 >/dev/null
           wine --version
       - name: Run
@@ -46,7 +50,23 @@ jobs:
             wineserver -k; wait $p 2>/dev/null; tail -25 out/$n.txt
           }
           noshow() { wine reg add 'HKCU\Software\Wine\Direct3D' /v renderer /d no3d /f; wineserver -w; }
+          E=new/64/AIO-Graphics-Test-64bit.exe
           case ${{ matrix.set }} in
+            gl) shot gl-OpenGL $E --open OpenGL; shot gl-Vulkan $E --open Vulkan; shot d3d12 $E --open "Direct3D 12" ;;
+            dx) for a in "Direct3D 11" "Direct3D 10" "Direct3D 9" "Direct3D 8" "DirectDraw (DX7)"; do shot "wined3d-${a// /_}" $E --open "$a"; done ;;
+            dxvk) curl -fsSL https://github.com/doitsujin/dxvk/releases/download/v2.6.1/dxvk-2.6.1.tar.gz | tar xz
+                 cp dxvk-2.6.1/x64/*.dll $WINEPREFIX/drive_c/windows/system32/
+                 export WINEDLLOVERRIDES="d3d8,d3d9,d3d10core,d3d11,dxgi=n"
+                 for a in "Direct3D 11" "Direct3D 10" "Direct3D 9" "Direct3D 8" HDR; do shot "dxvk-${a// /_}" $E --open "$a"; done ;;
+            disk) wine $E --open "Disk Speed" >out/disk.txt 2>&1 &
+                 sleep 9; import -window root out/disk0.png
+                 T=$WINEPREFIX/drive_c/users/$USER/AppData/Local/Temp
+                 # window client starts at 104,130; Run = first button after sizes + mode
+                 click() { xdotool mousemove $1 $2; sleep 0.4; xdotool mousedown 1; sleep 0.2; xdotool mouseup 1; sleep 0.4; }
+                 click 480 263; sleep 4; import -window root out/disk1-running.png; find $WINEPREFIX -name '*AIO-Graphics-Test_*.tmp' -exec ls -l {} +
+                 click 480 263; sleep 5; import -window root out/disk2-cancelled.png; echo "after cancel:"; find $WINEPREFIX -name '*AIO-Graphics-Test_*.tmp'
+                 click 480 263; sleep 4; import -window root out/disk3-second.png; echo "second run:"; find $WINEPREFIX -name '*AIO-Graphics-Test_*.tmp' -exec ls -l {} +
+                 click 480 263; sleep 4; echo "after 2nd cancel:"; find $WINEPREFIX -name '*AIO-Graphics-Test_*.tmp'; wineserver -k ;;
             release32) shot shell32 rel/AIO-Graphics-Test-32bit.exe; shot shell32gl rel/AIO-Graphics-Test-32bit.exe --force-gl ;;
             normal64) for a in dx7 dx8 dx9 dx10 dx11; do shot new-$a new/64/AIO-Graphics-Test-64bit.exe --cube $a; done ;;
             errors64) noshow; for a in dx7 dx8 dx9 dx10 dx11 dx12; do shot err64-$a new/64/AIO-Graphics-Test-64bit.exe --cube $a; done ;;
