@@ -13,11 +13,10 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { set: gl, arch: win64 }
-          - { set: dx, arch: win64 }
           - { set: disk, arch: win64 }
-          - { set: dxvk, arch: win64 }
-    name: ${{ matrix.set }}
+          - { set: dxvk, arch: win64, exe: new }
+          - { set: dxvk, arch: win64, exe: rel }
+    name: ${{ matrix.set }}${{ matrix.exe }}
     steps:
       - name: Get exes and Wine
         env: { GH_TOKEN: "${{ github.token }}" }
@@ -25,7 +24,7 @@ jobs:
           set -e
           R=${{ github.repository }}
           mkdir rel new
-          NEW=51590048190
+          NEW=51590834022
           for i in $(seq 1 60); do gh api repos/$R/actions/runs/$NEW/artifacts --jq '.artifacts[].name' | grep -q windows-64bit && break; sleep 8; done
           gh release download 2.4.0 -R $R -D rel -p '*bit.exe'
           gh run download $NEW -R $R -n AIO-Graphics-Test-windows-64bit -D new/64
@@ -57,7 +56,10 @@ jobs:
             dxvk) curl -fsSL https://github.com/doitsujin/dxvk/releases/download/v2.6.1/dxvk-2.6.1.tar.gz | tar xz
                  cp dxvk-2.6.1/x64/*.dll $WINEPREFIX/drive_c/windows/system32/
                  export WINEDLLOVERRIDES="d3d8,d3d9,d3d10core,d3d11,dxgi=n"
-                 for a in "Direct3D 11" "Direct3D 10" "Direct3D 9" "Direct3D 8" HDR; do shot "dxvk-${a// /_}" $E --open "$a"; done ;;
+                 [ "${{ matrix.exe }}" = rel ] && E=rel/AIO-Graphics-Test-64bit.exe
+                 export DXVK_LOG_LEVEL=info DXVK_LOG_PATH=none
+                 shot dxvk-D3D11 $E --open "Direct3D 11"; shot dxvk-cube11 $E --cube dx11; shot dxvk-cube8 $E --cube dx8
+                 shot dxvk-gl8 $E --force-gl --open "Direct3D 8"; shot dxvk-gl9 $E --force-gl --open "Direct3D 9"; shot dxvk-gl10 $E --force-gl --open "Direct3D 10" ;;
             disk) wine $E --open "Disk Speed" >out/disk.txt 2>&1 &
                  sleep 9; import -window root out/disk0.png
                  T=$WINEPREFIX/drive_c/users/$USER/AppData/Local/Temp
@@ -66,7 +68,7 @@ jobs:
                  click 480 263; sleep 4; import -window root out/disk1-running.png; find $WINEPREFIX -name '*AIO-Graphics-Test_*.tmp' -exec ls -l {} +
                  click 480 263; sleep 5; import -window root out/disk2-cancelled.png; echo "after cancel:"; find $WINEPREFIX -name '*AIO-Graphics-Test_*.tmp'
                  click 480 263; sleep 4; import -window root out/disk3-second.png; echo "second run:"; find $WINEPREFIX -name '*AIO-Graphics-Test_*.tmp' -exec ls -l {} +
-                 click 480 263; sleep 4; echo "after 2nd cancel:"; find $WINEPREFIX -name '*AIO-Graphics-Test_*.tmp'; wineserver -k ;;
+                 click 480 263; for k in 1 2 3 4 5 6 7 8; do sleep 1; echo "t+$k: $(find $WINEPREFIX -name '*AIO-Graphics-Test_*.tmp' | wc -l) temp files"; done; import -window root out/disk4.png; echo "after 2nd cancel:"; find $WINEPREFIX -name '*AIO-Graphics-Test_*.tmp'; wineserver -k ;;
             release32) shot shell32 rel/AIO-Graphics-Test-32bit.exe; shot shell32gl rel/AIO-Graphics-Test-32bit.exe --force-gl ;;
             normal64) for a in dx7 dx8 dx9 dx10 dx11; do shot new-$a new/64/AIO-Graphics-Test-64bit.exe --cube $a; done ;;
             errors64) noshow; for a in dx7 dx8 dx9 dx10 dx11 dx12; do shot err64-$a new/64/AIO-Graphics-Test-64bit.exe --cube $a; done ;;
@@ -82,4 +84,4 @@ jobs:
           find $WINEPREFIX/drive_c -iname '*aio*' -name '*.log' -exec cp {} out/ \; 2>/dev/null; ls -l out
       - uses: actions/upload-artifact@v4
         if: always()
-        with: { name: "wine-${{ matrix.set }}", path: out }
+        with: { name: "wine-${{ matrix.set }}${{ matrix.exe }}", path: out }
