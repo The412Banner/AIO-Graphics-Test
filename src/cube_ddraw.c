@@ -678,7 +678,7 @@ int aio_ddraw_embed_init(int w, int h) {
     static const IID *kDevs[] = {&IID_IDirect3DTnLHalDevice, &IID_IDirect3DHALDevice,
                                  &IID_IDirect3DRGBDevice};
     for (int i = 0; i < 3 && !g_dev; i++)
-        IDirect3D7_CreateDevice(g_d3d, kDevs[i], g_rt, &g_dev);
+        (void)aio_embed_failed(IDirect3D7_CreateDevice(g_d3d, kDevs[i], g_rt, &g_dev));
     if (!g_dev) {
         aio_ddraw_embed_cleanup();
         return 1;
