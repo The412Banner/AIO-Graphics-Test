@@ -8,6 +8,10 @@
   reason, Cancel skips the final flush, D7VK and WineD3D are named too. CREDITS.md + README updated.
 - Build 51590048190 green. Wine test 51590113565: D3D7-11 say WineD3D, OpenGL / Vulkan / D3D12 show the machine's own GPU
   name, Cancel deletes the temp files and a second run starts.
+- Build 51590834022 (d46c872) green. Wine test 51590863326: Cancel during the cache file = files gone after 2 s (before: still
+  there after 4 s). With DXVK 2.6.1 on the runner (software Vulkan, no monitor data) D3D11 windows exit with code 148; release
+  2.4.0 does exactly the same, so it is not from this branch. D3D8 / 9 / 10 with DXVK run on both.
+- NOT tested on a phone. Benchmark label not seen on screen.
 
 ## 2026-12-24 — DirectX error codes in failure messages + fork review (MERGED main 310be9b)
 - Why: issue #2 (closed as fixed in 2.3.2 / 2.4.0) also asked for the HRESULT in the "Could not create a device" box; the
