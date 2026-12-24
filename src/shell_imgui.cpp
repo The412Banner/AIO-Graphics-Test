@@ -480,7 +480,62 @@ static void destroy_device() {
     if (g_dev) { g_dev->Release(); g_dev = nullptr; }
 }
 
+// ===========================================================================
+// The window has no native frame: its client area is the whole window, and the
+// shell's own titlebar does the work of the native one (move, double-click to
+// maximise, the three buttons, resizing at the edges). The style stays
+// WS_OVERLAPPEDWINDOW, so Windows still moves, sizes and maximises it as usual.
+// ===========================================================================
+static const float TITLE_H = 34.0f;    // height of the shell's titlebar
+static const float WINBTN_W = 44.0f;   // width of each of its three buttons
+static const int EDGE_PX = 6;          // how thick the edges are that resize
+
+// False for the borderless popup of the fullscreen mode, which needs none of this.
+static bool own_frame(HWND hwnd) { return (GetWindowLongA(hwnd, GWL_STYLE) & WS_CAPTION) == WS_CAPTION; }
+
+static LRESULT own_frame_hit(HWND hwnd, LPARAM lp) {
+    POINT p = {(short)LOWORD(lp), (short)HIWORD(lp)};
+    RECT r;
+    ScreenToClient(hwnd, &p);
+    GetClientRect(hwnd, &r);
+    if (!IsZoomed(hwnd)) {
+        const bool l = p.x < EDGE_PX, t = p.y < EDGE_PX;
+        const bool rr = p.x >= r.right - EDGE_PX, b = p.y >= r.bottom - EDGE_PX;
+        if (t) return l ? HTTOPLEFT : rr ? HTTOPRIGHT : HTTOP;
+        if (b) return l ? HTBOTTOMLEFT : rr ? HTBOTTOMRIGHT : HTBOTTOM;
+        if (l) return HTLEFT;
+        if (rr) return HTRIGHT;
+    }
+    // The buttons are the shell's own widgets, so they stay client area.
+    if (p.y < (int)TITLE_H && p.x < r.right - (int)(3 * WINBTN_W)) return HTCAPTION;
+    return HTCLIENT;
+}
+
 static LRESULT WINAPI wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
+    if (own_frame(hwnd)) switch (msg) {
+        case WM_NCCALCSIZE:
+            if (!wp) break;
+            if (IsZoomed(hwnd)) {
+                // A maximised window sticks out of the work area by its native frame.
+                MONITORINFO mi;
+                ZeroMemory(&mi, sizeof(mi));
+                mi.cbSize = sizeof(mi);
+                if (GetMonitorInfoA(MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST), &mi))
+                    ((NCCALCSIZE_PARAMS *)lp)->rgrc[0] = mi.rcWork;
+            }
+            return 0;
+        case WM_NCACTIVATE:
+            // -1: do not paint the native caption for the new state.
+            return DefWindowProc(hwnd, msg, wp, -1);
+        case WM_NCPAINT:
+            return 0;
+        case WM_NCHITTEST:
+            return own_frame_hit(hwnd, lp);
+        case WM_GETMINMAXINFO:
+            ((MINMAXINFO *)lp)->ptMinTrackSize.x = 760;
+            ((MINMAXINFO *)lp)->ptMinTrackSize.y = 420;
+            break;
+    }
     if (ImGui_ImplWin32_WndProcHandler(hwnd, msg, wp, lp)) return 1;
     switch (msg) {
         case WM_SIZE:
@@ -1442,12 +1497,37 @@ static void draw_titlebar(ImDrawList *dl, ImVec2 o, float w, float h) {
     bold_at(dl, g_ui, 14.0f, ImVec2(o.x + 38.0f, cy - 7.5f), PAL.text, "AIO Graphics Test");
     float nx = o.x + 38.0f + text_w(g_ui, 14.0f, "AIO Graphics Test") + 10.0f;
     text_at(dl, g_mono, 11.0f, ImVec2(nx, cy - 6.0f), PAL.muted, AIO_VERSION);
-    // decorative window controls
-    float bx = o.x + w - 58.0f;
-    dl->AddLine(ImVec2(bx, cy + 3), ImVec2(bx + 9, cy + 3), PAL.faint, 1.2f);
-    dl->AddRect(ImVec2(bx + 20, cy - 4), ImVec2(bx + 29, cy + 4), PAL.faint, 1.5f, 0, 1.2f);
-    dl->AddLine(ImVec2(bx + 40, cy - 4), ImVec2(bx + 49, cy + 4), PAL.faint, 1.2f);
-    dl->AddLine(ImVec2(bx + 49, cy - 4), ImVec2(bx + 40, cy + 4), PAL.faint, 1.2f);
+    // Window buttons: minimise, maximise / restore, close.
+    const bool zoomed = g_hwnd && IsZoomed(g_hwnd);
+    for (int i = 0; i < 3; ++i) {
+        static const char *ids[3] = {"##win_min", "##win_max", "##win_close"};
+        const ImVec2 p(o.x + w - WINBTN_W * (float)(3 - i), o.y);
+        ImGui::SetCursorScreenPos(p);
+        const bool clicked = ImGui::InvisibleButton(ids[i], ImVec2(WINBTN_W, h));
+        const bool hov = ImGui::IsItemHovered();
+        if (hov) dl->AddRectFilled(p, ImVec2(p.x + WINBTN_W, p.y + h - 1.0f), i == 2 ? H(0xd13438) : PAL.line, 0);
+        const ImU32 c = hov ? (i == 2 ? H(0xffffff) : PAL.text) : PAL.muted;
+        const float x = p.x + WINBTN_W * 0.5f - 4.5f;
+        if (i == 0) {
+            dl->AddLine(ImVec2(x, cy + 3), ImVec2(x + 9, cy + 3), c, 1.2f);
+        } else if (i == 1) {
+            if (zoomed) {
+                dl->AddRect(ImVec2(x, cy - 2), ImVec2(x + 7, cy + 5), c, 0.0f, 0, 1.2f);
+                dl->AddLine(ImVec2(x + 2, cy - 4), ImVec2(x + 9, cy - 4), c, 1.2f);
+                dl->AddLine(ImVec2(x + 9, cy - 4), ImVec2(x + 9, cy + 3), c, 1.2f);
+            } else {
+                dl->AddRect(ImVec2(x, cy - 4), ImVec2(x + 9, cy + 4), c, 1.5f, 0, 1.2f);
+            }
+        } else {
+            dl->AddLine(ImVec2(x, cy - 4), ImVec2(x + 9, cy + 4), c, 1.2f);
+            dl->AddLine(ImVec2(x + 9, cy - 4), ImVec2(x, cy + 4), c, 1.2f);
+        }
+        // Posted, so that nothing changes the window in the middle of this frame.
+        if (clicked && g_hwnd) {
+            if (i == 2) PostMessage(g_hwnd, WM_CLOSE, 0, 0);
+            else PostMessage(g_hwnd, WM_SYSCOMMAND, i == 0 ? SC_MINIMIZE : zoomed ? SC_RESTORE : SC_MAXIMIZE, 0);
+        }
+    }
 }
 
 static void draw_toolbar(ImDrawList *dl, ImVec2 o, float w, float h) {
@@ -3254,12 +3334,10 @@ extern "C" int aio_run_imgui_shell(HINSTANCE hInstance) {
     wc.lpszClassName = "AIOImGuiShell";
     RegisterClassExA(&wc);
 
-    // Empty native caption: the shell draws its OWN titlebar ("AIO Graphics Test" +
-    // version) as ImGui chrome. Under Wine the native window caption would otherwise
-    // render a duplicate "AIO Graphics Test" that overlaps/bleeds through the top-left
-    // of the ImGui titlebar. We also never SetWindowText a live FPS string (the FPS
-    // lives only in the in-viewport HUD), so nothing dynamic can bleed here.
-    HWND hwnd = CreateWindowA(wc.lpszClassName, "", WS_OVERLAPPEDWINDOW, 100, 100,
+    // The shell draws the titlebar itself and the window has no native one (see
+    // own_frame); the name is for the taskbar. It never changes, the FPS lives only
+    // in the in-viewport HUD.
+    HWND hwnd = CreateWindowA(wc.lpszClassName, "AIO Graphics Test", WS_OVERLAPPEDWINDOW, 100, 100,
                               1180, 720, nullptr, nullptr, hInstance, nullptr);
     if (!hwnd) {
         aio_diag_log("aio_run_imgui_shell: CreateWindow FAILED");
@@ -3267,6 +3345,8 @@ extern "C" int aio_run_imgui_shell(HINSTANCE hInstance) {
         return 1;
     }
     g_hwnd = hwnd;
+    // Has the frame worked out again, now that the handle and the style are complete.
+    SetWindowPos(hwnd, nullptr, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED);
     // Host-backend selection. Default: try D3D11 (the unchanged path) FIRST. If it
     // fails (Mali / broken-DXVK containers) - or if --force-gl was passed (so the GL
     // host can be exercised on an Adreno device) - fall back to an OpenGL 3.x WGL
@@ -3550,7 +3630,7 @@ extern "C" int aio_run_imgui_shell(HINSTANCE hInstance) {
         ImGui::Begin("##root", nullptr, rflags);
         ImDrawList *dl = ImGui::GetWindowDrawList();
 
-        const float TITLE_H = 34.0f, TOOL_H = 40.0f, FOOT_H = 34.0f, PANEL_W = 320.0f;
+        const float TOOL_H = 40.0f, FOOT_H = 34.0f, PANEL_W = 320.0f;
         float bodyTop = o.y + TITLE_H + TOOL_H;
         float bodyH = Hh - TITLE_H - TOOL_H - FOOT_H;
         float vpW = W - PANEL_W;
