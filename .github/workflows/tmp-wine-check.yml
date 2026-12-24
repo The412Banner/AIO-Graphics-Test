@@ -24,10 +24,7 @@ jobs:
           R=${{ github.repository }}
           mkdir rel new
           gh release download 2.4.0 -R $R -D rel -p '*bit.exe'
-          for i in $(seq 1 40); do
-            s=$(gh run view 51583048803 -R $R --json status -q .status); [ "$s" = completed ] && break; sleep 10; done
           gh run download 51583048803 -R $R -n AIO-Graphics-Test-windows-64bit -D new/64
-          gh run download 51583048803 -R $R -n AIO-Graphics-Test-windows-32bit -D new/32
           sha256sum rel/*.exe new/*/*.exe
           sudo dpkg --add-architecture i386
           sudo apt-get update -q
