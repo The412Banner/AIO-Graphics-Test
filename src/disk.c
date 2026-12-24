@@ -114,7 +114,7 @@ static int write_file_blocks(const char *path, uint64_t bytes, const void *buf,
         if (prog && bytes > 0 && (off & (DISK_BLOCK * 15)) == 0)
             disk_prog(prog, AIO_DISK_PHASE_BUSTER, (double)done / (double)bytes, 0.0, base, span);
     }
-    FlushFileBuffers(h);
+    if (!prog || !prog->cancel) FlushFileBuffers(h);  // a cancelled file is deleted next
     CloseHandle(h);
     return ok;
 }
@@ -246,7 +246,7 @@ char *aio_disk_run_ex2(int size_mb, int defeat_cache, aio_disk_progress_fn progr
                               mbps, 0, 200);
                 }
             }
-            FlushFileBuffers(h);  // make sure it actually hit the device
+            if (!err) FlushFileBuffers(h);  // make sure it actually hit the device
             double t1 = now_sec(freq);
             CloseHandle(h);
             if (!err) {
