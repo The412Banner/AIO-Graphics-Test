@@ -1,4 +1,4 @@
-## 2026-12-24 — Parts taken from the forks (feat/fork-picks, NOT merged)
+## 2026-12-24 — Parts taken from the forks (feat/fork-picks, device-proven, merged to main)
 - Why: user 7:57 AM EST: "bring in with credit" (real GPU / driver names, disk Cancel, label fix).
 - From Droid-VM (author lateautumn233, commits kept with cherry-pick -x): 6c98e16 + 938d2d4 + 85b0836 = real GPU name, DXVK /
   VKD3D / Zink found from the DLL that made the device, no fixed fps numbers in the list, x64 / x86 in the footer. Not taken:
@@ -11,7 +11,13 @@
 - Build 51590834022 (d46c872) green. Wine test 51590863326: Cancel during the cache file = files gone after 2 s (before: still
   there after 4 s). With DXVK 2.6.1 on the runner (software Vulkan, no monitor data) D3D11 windows exit with code 148; release
   2.4.0 does exactly the same, so it is not from this branch. D3D8 / 9 / 10 with DXVK run on both.
-- NOT tested on a phone. Benchmark label not seen on screen.
+- Device test 2026-12-24 3:44-3:50 PM EST, Odin 3 Portal (Adreno 830), Bannerlator 3.5.0-pre2 Wayland, DXVK 3.2.1 gplasync, 64-bit
+  build 51590834022: D3D8-11 = DXVK, D3D12 = VKD3D, DirectDraw = WineD3D, OpenGL = Zink, GPU "Wrapper(Turnip Adreno (TM) 830)"; the
+  same labels in Bannerlator's overlay. All 8 previews draw, 0 crashes. Forced D3D11 failure: box with 0x80004005 (E_FAIL).
+  Disk Cancel with a 5.5 GB cache file: gone, "Cancelled. Temp files deleted.". Benchmark row: "min 53  max 70  1% low 53".
+  32-bit exe not run on the device.
+- With DXVK_FILTER_DEVICE_NAME hiding every GPU, D3D9 ends the program inside Direct3DCreate9 before AIO can show a box.
+- Merged on the user's word after this test; backup refs/backup/20261224/main-before-fork-picks = 310be9b.
 
 ## 2026-12-24 — DirectX error codes in failure messages + fork review (MERGED main 310be9b)
 - Why: issue #2 (closed as fixed in 2.3.2 / 2.4.0) also asked for the HRESULT in the "Could not create a device" box; the
