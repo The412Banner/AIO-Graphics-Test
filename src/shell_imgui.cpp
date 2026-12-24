@@ -453,7 +453,8 @@ struct RendererInfo {
 static RendererInfo shell_renderer{}, embed_renderer{};
 
 // Inspect the module implementing this device method, not other DLLs loaded by
-// the shell or a previous benchmark. DXVK and vkd3d-proton brand ProductName.
+// the shell or a previous benchmark. DXVK, vkd3d-proton,
+// D7VK and Wine brand ProductName.
 static const char *wrapper_for_method(const void *method) {
     HMODULE module;
     wchar_t file[32768];
@@ -479,6 +480,8 @@ static const char *wrapper_for_method(const void *method) {
         if (!VerQueryValueW(data.data(), key, (void **)&product, &chars) || !chars) continue;
         if (!_wcsicmp(product, L"DXVK")) return "DXVK";
         if (!_wcsicmp(product, L"vkd3d-proton") || !_wcsicmp(product, L"vkd3d")) return "VKD3D";
+        if (!_wcsicmp(product, L"D7VK")) return "D7VK";
+        if (!_wcsicmp(product, L"Wine")) return "WineD3D";
     }
     return nullptr;
 }
@@ -856,7 +859,9 @@ static RendererInfo active_renderer(const Test *test) {
 }
 
 static void renderer_path(const RendererInfo &r, char *out, size_t cap) {
-    if (r.wrapper) snprintf(out, cap, "%s -> %s -> Vulkan", r.api, r.wrapper);
+    // WineD3D may draw through OpenGL or Vulkan, so the path stops there.
+    if (r.wrapper && !strcmp(r.wrapper, "WineD3D")) snprintf(out, cap, "%s -> %s", r.api, r.wrapper);
+    else if (r.wrapper) snprintf(out, cap, "%s -> %s -> Vulkan", r.api, r.wrapper);
     else snprintf(out, cap, "%s", r.api);
 }
 
