@@ -13,9 +13,9 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { set: disk, arch: win64 }
-          - { set: dxvk, arch: win64, exe: new }
-          - { set: dxvk, arch: win64, exe: rel }
+          - { set: r32a, arch: win32 }
+          - { set: r32b, arch: win32 }
+          - { set: r64, arch: win64 }
     name: ${{ matrix.set }}${{ matrix.exe }}
     steps:
       - name: Get exes and Wine
@@ -24,10 +24,11 @@ jobs:
           set -e
           R=${{ github.repository }}
           mkdir rel new
-          NEW=51590834022
-          for i in $(seq 1 60); do gh api repos/$R/actions/runs/$NEW/artifacts --jq '.artifacts[].name' | grep -q windows-64bit && break; sleep 8; done
+          NEW=51666593446
+          for i in $(seq 1 60); do gh api repos/$R/actions/runs/$NEW/artifacts --jq '.artifacts[].name' | grep -c windows- | grep -q 2 && break; sleep 8; done
           gh release download 2.4.0 -R $R -D rel -p '*bit.exe'
           gh run download $NEW -R $R -n AIO-Graphics-Test-windows-64bit -D new/64
+          gh run download $NEW -R $R -n AIO-Graphics-Test-windows-32bit -D new/32
           sha256sum rel/*.exe new/*/*.exe
           sudo dpkg --add-architecture i386
           sudo apt-get update -q
@@ -51,6 +52,9 @@ jobs:
           noshow() { wine reg add 'HKCU\Software\Wine\Direct3D' /v renderer /d no3d /f; wineserver -w; }
           E=new/64/AIO-Graphics-Test-64bit.exe
           case ${{ matrix.set }} in
+            r32a) E=new/32/AIO-Graphics-Test-32bit.exe; for a in "Direct3D 11" "Direct3D 9" "Direct3D 8" "DirectDraw (DX7)" Vulkan; do shot "32-${a// /_}" $E --open "$a"; done ;;
+            r32b) E=new/32/AIO-Graphics-Test-32bit.exe; shot 32-OpenGL $E --open OpenGL; shot 32-disk $E --open disk-speed; noshow; shot 32-err8 $E --cube dx8 ;;
+            r64) shot 64-Direct3D_11 $E --open "Direct3D 11"; shot 64-Direct3D_8 $E --open "Direct3D 8" ;;
             gl) shot gl-OpenGL $E --open OpenGL; shot gl-Vulkan $E --open Vulkan; shot d3d12 $E --open "Direct3D 12" ;;
             dx) for a in "Direct3D 11" "Direct3D 10" "Direct3D 9" "Direct3D 8" "DirectDraw (DX7)"; do shot "wined3d-${a// /_}" $E --open "$a"; done ;;
             dxvk) curl -fsSL https://github.com/doitsujin/dxvk/releases/download/v2.6.1/dxvk-2.6.1.tar.gz | tar xz
