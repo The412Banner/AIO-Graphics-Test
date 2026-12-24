@@ -14,8 +14,8 @@ jobs:
       matrix:
         include:
           - { set: release32, arch: win32 }
-          - { set: release64, arch: win64 }
           - { set: errors64, arch: win64 }
+          - { set: errors64b, arch: win64 }
           - { set: errors32, arch: win32 }
           - { set: normal64, arch: win64 }
     name: ${{ matrix.set }}
@@ -40,25 +40,26 @@ jobs:
       - name: Run
         env: { WINEARCH: "${{ matrix.arch }}", WINEDEBUG: "-all", DISPLAY: ":99" }
         run: |
+          set +e
           export WINEPREFIX=$HOME/pfx; mkdir -p out
           Xvfb :99 -screen 0 1280x800x24 >/dev/null 2>&1 & sleep 3
           wineboot -i; wineserver -w
           shot() { # name exe args...
             n=$1; shift; e=$1; shift
             timeout 45 wine "$e" "$@" >out/$n.txt 2>&1 & p=$!
-            sleep 22; import -window root out/$n.png || true
+            sleep 9; import -window root out/$n.png || true
             if kill -0 $p 2>/dev/null; then echo "$n: still running"; else wait $p; echo "$n: exited $?"; fi
             wineserver -k; wait $p 2>/dev/null; tail -25 out/$n.txt
           }
           noshow() { wine reg add 'HKCU\Software\Wine\Direct3D' /v renderer /d no3d /f; wineserver -w; }
           case ${{ matrix.set }} in
             release32) shot shell32 rel/AIO-Graphics-Test-32bit.exe; shot shell32gl rel/AIO-Graphics-Test-32bit.exe --force-gl ;;
-            release64) shot shell64 rel/AIO-Graphics-Test-64bit.exe ;;
-            normal64) for a in dx8 dx9 dx11 dx7; do shot new-$a new/64/AIO-Graphics-Test-64bit.exe --cube $a; done ;;
-            errors64) noshow; for a in dx7 dx8 dx9 dx10 dx11 dx12; do shot err64-$a new/64/AIO-Graphics-Test-64bit.exe --cube $a; done
-                      shot err64-old8 rel/AIO-Graphics-Test-64bit.exe --cube dx8
-                      shot err64-shell new/64/AIO-Graphics-Test-64bit.exe --force-gl --open "Direct3D 8" ;;
-            errors32) noshow; for a in dx8 dx9 dx11; do shot err32-$a new/32/AIO-Graphics-Test-32bit.exe --cube $a; done ;;
+            normal64) for a in dx7 dx8 dx9 dx10 dx11; do shot new-$a new/64/AIO-Graphics-Test-64bit.exe --cube $a; done ;;
+            errors64) noshow; for a in dx7 dx8 dx9 dx10 dx11 dx12; do shot err64-$a new/64/AIO-Graphics-Test-64bit.exe --cube $a; done ;;
+            errors64b) noshow; shot err64-old8 rel/AIO-Graphics-Test-64bit.exe --cube dx8
+                      for a in "Direct3D 8" "Direct3D 9" "Direct3D 10" "Direct3D 12" "DirectDraw (DX7)"; do
+                        shot "err64-shell-${a// /_}" new/64/AIO-Graphics-Test-64bit.exe --force-gl --open "$a"; done ;;
+            errors32) noshow; for a in dx7 dx8 dx9 dx10 dx11; do shot err32-$a new/32/AIO-Graphics-Test-32bit.exe --cube $a; done ;;
           esac
           find $WINEPREFIX/drive_c -iname '*aio*' -name '*.log' -exec cp {} out/ \; 2>/dev/null; ls -l out
       - uses: actions/upload-artifact@v4
