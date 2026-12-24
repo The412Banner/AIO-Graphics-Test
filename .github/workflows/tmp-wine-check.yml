@@ -13,11 +13,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { set: release32, arch: win32 }
-          - { set: errors64, arch: win64 }
-          - { set: errors64b, arch: win64 }
-          - { set: errors32, arch: win32 }
-          - { set: normal64, arch: win64 }
+          - { set: ddraw64, arch: win64 }
+          - { set: ddrawok, arch: win64 }
     name: ${{ matrix.set }}
     steps:
       - name: Get exes and Wine
@@ -28,9 +25,9 @@ jobs:
           mkdir rel new
           gh release download 2.4.0 -R $R -D rel -p '*bit.exe'
           for i in $(seq 1 40); do
-            s=$(gh run view 51581762239 -R $R --json status -q .status); [ "$s" = completed ] && break; sleep 10; done
-          gh run download 51581762239 -R $R -n AIO-Graphics-Test-windows-64bit -D new/64
-          gh run download 51581762239 -R $R -n AIO-Graphics-Test-windows-32bit -D new/32
+            s=$(gh run view 51583048803 -R $R --json status -q .status); [ "$s" = completed ] && break; sleep 10; done
+          gh run download 51583048803 -R $R -n AIO-Graphics-Test-windows-64bit -D new/64
+          gh run download 51583048803 -R $R -n AIO-Graphics-Test-windows-32bit -D new/32
           sha256sum rel/*.exe new/*/*.exe
           sudo dpkg --add-architecture i386
           sudo apt-get update -q
@@ -59,6 +56,10 @@ jobs:
             errors64b) noshow; shot err64-old8 rel/AIO-Graphics-Test-64bit.exe --cube dx8
                       for a in "Direct3D 8" "Direct3D 9" "Direct3D 10" "Direct3D 12" "DirectDraw (DX7)"; do
                         shot "err64-shell-${a// /_}" new/64/AIO-Graphics-Test-64bit.exe --force-gl --open "$a"; done ;;
+            ddraw64) noshow; shot err64-shell-dx7 new/64/AIO-Graphics-Test-64bit.exe --force-gl --open "DirectDraw (DX7)"
+                     shot err64-dx7 new/64/AIO-Graphics-Test-64bit.exe --cube dx7 ;;
+            ddrawok) shot ok-shell-dx7 new/64/AIO-Graphics-Test-64bit.exe --open "DirectDraw (DX7)"
+                     shot ok-shell-dx8 new/64/AIO-Graphics-Test-64bit.exe --open "Direct3D 8" ;;
             errors32) noshow; for a in dx7 dx8 dx9 dx10 dx11; do shot err32-$a new/32/AIO-Graphics-Test-32bit.exe --cube $a; done ;;
           esac
           find $WINEPREFIX/drive_c -iname '*aio*' -name '*.log' -exec cp {} out/ \; 2>/dev/null; ls -l out
