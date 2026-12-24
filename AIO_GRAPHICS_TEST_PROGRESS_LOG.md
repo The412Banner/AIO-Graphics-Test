@@ -1,4 +1,15 @@
-## 2026-12-24 — DirectX error codes in failure messages + fork review (feat/dx-error-codes, NOT merged)
+## 2026-12-24 — Parts taken from the forks (feat/fork-picks, NOT merged)
+- Why: user 7:57 AM EST: "bring in with credit" (real GPU / driver names, disk Cancel, label fix).
+- From Droid-VM (author lateautumn233, commits kept with cherry-pick -x): 6c98e16 + 938d2d4 + 85b0836 = real GPU name, DXVK /
+  VKD3D / Zink found from the DLL that made the device, no fixed fps numbers in the list, x64 / x86 in the footer. Not taken:
+  their VirtIO GPU table, high-DPI scaling, ARM64 build.
+- From mihsian77 (author kept): disk Cancel (ported from f7766cd, without its 2 GiB cap) and the min / max / 1% low label (89b4dae).
+- Ours on top: Run in Disk Speed works more than once per app start (it was stuck after the first run), a failed run shows its
+  reason, Cancel skips the final flush, D7VK and WineD3D are named too. CREDITS.md + README updated.
+- Build 51590048190 green. Wine test 51590113565: D3D7-11 say WineD3D, OpenGL / Vulkan / D3D12 show the machine's own GPU
+  name, Cancel deletes the temp files and a second run starts.
+
+## 2026-12-24 — DirectX error codes in failure messages + fork review (MERGED main 310be9b)
 - Why: issue #2 (closed as fixed in 2.3.2 / 2.4.0) also asked for the HRESULT in the "Could not create a device" box; the
   user wants it in the next version.
 - Built: 11d7236 + d185b98. src/hr_text.h names the common codes (values checked against the mingw headers). Error boxes of
@@ -18,7 +29,9 @@
   - mihsian77 (Chinese version, 112 commits, on 2.4.0, own v2.4.0 release): full translation, Cancel button for the disk
     test, "1%22" label fix, start-up check under Wine. Its claim that our 32-bit exe asserts on the first frame did NOT
     reproduce under Wine 9 (release 2.4.0, D3D11 and OpenGL hosts); its HDR resize claim was not checked.
-- Open: merge + phone test = user word; which fork parts to bring in = user pick; delete tmp/wine-check = user word.
+- Merged 2026-12-24 ~7:58 AM EST on the user's word (fast-forward, main == tested branch). The backup push failed (shell
+  quoting) and main went first; the backup refs/backup/20261224/main-before-dx-error-codes = a4b92cb was made right after.
+- Open: phone test; delete tmp/wine-check = user word.
 
 ## 2026-11-24 20:11 EST — RELEASE v2.3.0 (stable, Latest)
 - Merged: backup refs/backup/20261124/main-before-2.3.0 = 0f71730; main fast-forwarded to 5dce8b79 (feat/upscaler-test-scene;
