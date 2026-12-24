@@ -47,8 +47,8 @@ dark:
 - **Live render viewport** (left) — the selected test renders here, in place. Pick another test and
   it **swaps into the same viewport instantly** — no new window ever opens. A translucent HUD pill
   shows the active **API + live FPS + a scrolling frametime graph**; a telemetry strip along the
-  bottom reports **resolution, present mode, the exact translation path** (e.g. `d3d11 → DXVK →
-  Turnip`), and the **GPU**. The viewport stays a dark instrument surface in both themes.
+  bottom reports **resolution, present mode, the detected rendering path** (e.g. `Direct3D 11 -> DXVK ->
+  Vulkan`), and the **GPU** the test runs on. The viewport stays a dark instrument surface in both themes.
 - **Docked menu** (right) — every test grouped and one tap away: **Graphics Backends**, **Display
   Tests** (the [HDR test card](#hdr-test-card) and the Cursor Test), **DX11 Scenes**, **Showcase Demos**,
   **Scaling Tests**, and **Tools**. Every entry also has a [launch command](#launch-command-for-every-test). Each row carries a per-API colour chip; the selected row is
@@ -215,7 +215,7 @@ dark:
 - **Disk Speed** — a non-graphics view that measures **sequential** and **random 4 KB** read/write
   throughput (MB/s + IOPS) against a temp file in `%TEMP%` (created and deleted each run) — i.e. the
   *in-container* storage speed a game actually gets. Pick **256 / 512 / 1024 / 2048 MB** (default
-  **1024 MB**):
+  **1024 MB**). **Cancel** stops a run early and deletes the temp files:
   - **Run (quick)** — fast, but Wine usually serves reads from the OS page cache (RAM), so read
     numbers are RAM-fast. Good for seeing the cache benefit.
   - **Real-Flash Read** — before *each* read it writes a RAM-sized **cache-buster** to evict the test

@@ -20,6 +20,11 @@ DirectX SDK sample *data* (meshes, textures, caustics) — see the dedicated sec
   © 2015–2019 The Khronos Group Inc., Valve Corporation, LunarG, Inc.
   Licensed under **Apache-2.0** (see the header in `src/cube.c` and `LICENSE`).
   https://github.com/KhronosGroup/Vulkan-Tools
+- **[@lateautumn233](https://github.com/lateautumn233)** ([Droid-VM fork](https://github.com/Droid-VM/AIO-Graphics-Test)) —
+  the real GPU name and the detected DXVK / VKD3D / Zink path in the bottom strip and the overlay label, and the
+  test list without fixed fps numbers.
+- **[@mihsian77](https://github.com/mihsian77)** ([Chinese version](https://github.com/mihsian77/AIO-Graphics-Test-ZH)) —
+  the Disk Speed Cancel button and the readable min / max / 1% low line in the benchmark list.
 
 ## APIs we call (declared, not bundled)
 
