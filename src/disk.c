@@ -48,6 +48,10 @@
 
 #include "disk.h"
 
+// `err` when the UI asked to stop. The temp files are still deleted at the end, so a
+// cancelled run leaves nothing behind.
+#define DISK_CANCELLED "Cancelled."
+
 #define DISK_BLOCK    (4u * 1024u * 1024u)  // sequential block: 4 MiB (CPDT bigBlock)
 #define DISK_RAND_SZ  4096u                  // random read/write size: 4 KiB (CPDT smallBlock)
 #define DISK_RAND_SECS 7.0                    // CPDT runs each random test for a fixed 7 s window
@@ -103,6 +107,7 @@ static int write_file_blocks(const char *path, uint64_t bytes, const void *buf,
     int ok = 1;
     uint64_t done = 0;
     for (uint64_t off = 0; off < bytes; off += DISK_BLOCK) {
+        if (prog && prog->cancel) { ok = 0; break; }
         DWORD wrote = 0;
         if (!WriteFile(h, buf, DISK_BLOCK, &wrote, NULL) || wrote != DISK_BLOCK) { ok = 0; break; }
         done += DISK_BLOCK;
@@ -230,6 +235,7 @@ char *aio_disk_run_ex2(int size_mb, int defeat_cache, aio_disk_progress_fn progr
         } else {
             double t0 = now_sec(freq);
             for (uint64_t b = 0; b < nblocks && !err; b++) {
+                if (prog && prog->cancel) { err = DISK_CANCELLED; break; }
                 DWORD wrote = 0;
                 if (!WriteFile(h, buf, DISK_BLOCK, &wrote, NULL) || wrote != DISK_BLOCK)
                     err = "Write failed partway (storage full?).";
@@ -272,6 +278,7 @@ char *aio_disk_run_ex2(int size_mb, int defeat_cache, aio_disk_progress_fn progr
     if (!err && defeat_cache && buster_bytes > 0) {
         disk_prog(prog, AIO_DISK_PHASE_BUSTER, 0.0, 0.0, 200, 80);
         if (!write_file_blocks(buster, buster_bytes, buf, prog, 200, 80)) {
+            if (prog && prog->cancel) err = DISK_CANCELLED;
             // Non-fatal: if the buster can't be written, fall back to a (cached)
             // read rather than failing the whole run.
             buster_short = 1;
@@ -291,6 +298,7 @@ char *aio_disk_run_ex2(int size_mb, int defeat_cache, aio_disk_progress_fn progr
         } else {
             double t0 = now_sec(freq);
             for (uint64_t b = 0; b < nblocks && !err; b++) {
+                if (prog && prog->cancel) { err = DISK_CANCELLED; break; }
                 DWORD got = 0;
                 if (!ReadFile(h, buf, DISK_BLOCK, &got, NULL) || got != DISK_BLOCK)
                     err = "Read failed partway.";
@@ -318,8 +326,10 @@ char *aio_disk_run_ex2(int size_mb, int defeat_cache, aio_disk_progress_fn progr
     if (prog) { prog->seq_read_mbps = read_mbps; disk_prog(prog, AIO_DISK_PHASE_SEQ_READ, 1.0, read_mbps, 280, 170); }
     if (!err && defeat_cache && buster_bytes > 0) {
         disk_prog(prog, AIO_DISK_PHASE_BUSTER, 0.0, 0.0, 450, 70);
-        if (!write_file_blocks(buster, buster_bytes, buf, prog, 450, 70))
-            buster_short = 1;  // second flush failed: random read may read cached
+        if (!write_file_blocks(buster, buster_bytes, buf, prog, 450, 70)) {
+            if (prog && prog->cancel) err = DISK_CANCELLED;
+            else buster_short = 1;  // second flush failed: random read may read cached
+        }
     }
 
     // ---- Random 4 KB read (cold off buster #2 in real-flash mode) ----------
@@ -337,6 +347,7 @@ char *aio_disk_run_ex2(int size_mb, int defeat_cache, aio_disk_progress_fn progr
             } else {
                 double t0 = now_sec(freq);
                 for (uint64_t i = 0; i < plan_n && !err; i++) {
+                    if (prog && prog->cancel) { err = DISK_CANCELLED; break; }
                     LARGE_INTEGER li;
                     li.QuadPart = (LONGLONG)plan[i];
                     if (!SetFilePointerEx(h, li, NULL, FILE_BEGIN)) { err = "Seek failed."; break; }
@@ -391,6 +402,7 @@ char *aio_disk_run_ex2(int size_mb, int defeat_cache, aio_disk_progress_fn progr
             } else {
                 double t0 = now_sec(freq);
                 for (uint64_t i = 0; i < plan_n && !err; i++) {
+                    if (prog && prog->cancel) { err = DISK_CANCELLED; break; }
                     LARGE_INTEGER li;
                     li.QuadPart = (LONGLONG)plan[i];
                     if (!SetFilePointerEx(h, li, NULL, FILE_BEGIN)) { err = "Seek failed."; break; }

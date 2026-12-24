@@ -1692,7 +1692,9 @@ static DWORD WINAPI disk_run_thread(LPVOID) {
     return 0;
 }
 static void disk_run_kick() {
-    if (InterlockedCompareExchange(&g_disk_state, TQ_RUNNING, TQ_IDLE) == TQ_IDLE) {
+    // From DONE as well as IDLE, so a second run works. Only the UI thread starts runs.
+    if (InterlockedExchange(&g_disk_state, TQ_RUNNING) != TQ_RUNNING) {
+        if (g_disk_thread) { CloseHandle(g_disk_thread); g_disk_thread = nullptr; }
         g_disk_run_mb = kDiskSizes[g_disk_size_idx];
         memset((void *)&g_disk_prog, 0, sizeof(g_disk_prog));
         g_disk_thread = CreateThread(nullptr, 0, disk_run_thread, nullptr, 0, nullptr);
@@ -2619,9 +2621,16 @@ static void draw_disk_pane(ImVec2 o, float w, float h) {
                       g_disk_defeat ? "Real-Flash" : "Quick", g_disk_defeat, st != TQ_RUNNING))
         g_disk_defeat = !g_disk_defeat;
     bx += 102.0f;
-    if (screen_button("##drun", ImVec2(bx, cy), ImVec2(64, 26),
-                      st == TQ_RUNNING ? "..." : "Run", true, st != TQ_RUNNING) && st != TQ_RUNNING)
+    if (st == TQ_RUNNING) {
+        bool stopping = g_disk_prog.cancel != 0;
+        if (screen_button("##dcancel", ImVec2(bx, cy), ImVec2(64, 26), stopping ? "..." : "Cancel", false,
+                          !stopping) && !stopping) {
+            g_disk_prog.cancel = 1;
+        }
+    } else if (screen_button("##drun", ImVec2(bx, cy), ImVec2(64, 26), "Run", true, true)) {
+        g_disk_cleanup_msg[0] = '\0';
         disk_run_kick();
+    }
     // right cluster
     float rcx = x0 + availW;
     if (screen_button("##dclear", ImVec2(rcx - 110.0f, cy), ImVec2(110, 26), "Clear Temp Files", false,
@@ -3625,7 +3634,12 @@ extern "C" int aio_run_imgui_shell(HINSTANCE hInstance) {
         {
             static LONG s_disk_prev = TQ_IDLE;
             LONG cur = g_disk_state;
-            if (s_disk_prev == TQ_RUNNING && cur == TQ_DONE) disk_hist_record();
+            if (s_disk_prev == TQ_RUNNING && cur == TQ_DONE) {
+                disk_hist_record();
+                if (!g_diskres.ok)
+                    snprintf(g_disk_cleanup_msg, sizeof(g_disk_cleanup_msg), "%s",
+                             g_disk_prog.cancel ? "Cancelled. Temp files deleted." : g_diskres.err);
+            }
             s_disk_prev = cur;
         }
 
