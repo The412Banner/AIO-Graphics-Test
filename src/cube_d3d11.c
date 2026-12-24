@@ -33,6 +33,7 @@
 
 #include "cube_d3d11.h"
 #include "dolphin_assets.h"  // embedded DolphinVS mesh/texture/caustic data
+#include "hr_text.h"
 #include "hud.h"
 #include "bench.h"
 #include "watchdog.h"
@@ -254,6 +255,10 @@ static PFN_D3DCompile g_compile;
 
 static void fail_box(const char *msg) {
     MessageBoxA(NULL, msg, "AIO Graphics Test - Direct3D 11", MB_OK | MB_ICONERROR);
+}
+
+static void fail_box_hr(const char *msg, HRESULT hr) {
+    aio_fail_box_hr("AIO Graphics Test - Direct3D 11", msg, hr);
 }
 
 // Compiles one HLSL entry point to a blob. Returns NULL (and shows a box) on error.
@@ -2218,7 +2223,7 @@ static int gs_init(ID3D11Device *dev, ID3D11DeviceContext *ctx, int w, int h) {
     ID3D10Blob_Release(gsb);
     ID3D10Blob_Release(psb);
     if (FAILED(hg) || !g_gs.gs) {
-        fail_box("Geometry shaders (gs_4_0) are not available on this Direct3D 11 device.");
+        fail_box_hr("Geometry shaders (gs_4_0) are not available on this Direct3D 11 device.", hg);
         return 1;
     }
 
@@ -2748,7 +2753,7 @@ static int atom_init(ID3D11Device *dev, ID3D11DeviceContext *ctx, int w, int h) 
     ID3D10Blob_Release(vsb);
     ID3D10Blob_Release(psb);
     if (FAILED(hc) || !g_atom.cs) {
-        fail_box("Compute shaders (cs_5_0) are not available on this Direct3D 11 device.");
+        fail_box_hr("Compute shaders (cs_5_0) are not available on this Direct3D 11 device.", hc);
         return 1;
     }
 
@@ -4896,9 +4901,10 @@ int aio_run_d3d11_cube(HINSTANCE hinst, const char *scene_name) {
                           (UINT)(sizeof(want) / sizeof(want[0])), D3D11_SDK_VERSION, &scd, &swap,
                           &dev, &got, &ctx);
     if (FAILED(hr)) {
-        fail_box(
-            "Direct3D 11 is not available in this container.\n\n"
-            "Could not create a D3D11 device + swapchain (no d3d11.dll / DXVK?).");
+        fail_box_hr(
+            "Could not create a Direct3D 11 device + swapchain.\n\n"
+            "d3d11.dll loaded, but refused the request.",
+            hr);
         DestroyWindow(hwnd);
         return 1;
     }

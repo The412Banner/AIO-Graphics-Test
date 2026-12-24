@@ -42,6 +42,7 @@
 #include "cube_d3d12_npu.h"
 
 #include "bench.h"
+#include "hr_text.h"
 #include "hud.h"
 #include "watchdog.h"
 
@@ -398,6 +399,10 @@ static void npu_fail_box(const char *msg) {
     MessageBoxA(NULL, msg, "AIO Graphics Test - NPU Upscaler Test", MB_OK | MB_ICONERROR);
 }
 
+static void npu_fail_box_hr(const char *msg, HRESULT hr) {
+    aio_fail_box_hr("AIO Graphics Test - NPU Upscaler Test", msg, hr);
+}
+
 // mingw-w64's COBJMACROs for the descriptor-heap start handles use the aggregate-return
 // form, so call the vtable directly (same as cube_d3d12.c).
 static D3D12_CPU_DESCRIPTOR_HANDLE cpu_start(ID3D12DescriptorHeap *h) {
@@ -660,9 +665,12 @@ int aio_run_d3d12_npu(HINSTANCE hinst, int quality, int windowed) {
         return 1;
     }
     ID3D12Device *dev = NULL;
-    if (FAILED(p_create(NULL, D3D_FEATURE_LEVEL_11_0, &IID_ID3D12Device, (void **)&dev)) || !dev) {
-        npu_fail_box("Could not create a Direct3D 12 device.\n\n"
-                     "This container's GPU/driver doesn't expose D3D12 (VKD3D-Proton).");
+    HRESULT hr = p_create(NULL, D3D_FEATURE_LEVEL_11_0, &IID_ID3D12Device, (void **)&dev);
+    if (FAILED(hr) || !dev) {
+        npu_fail_box_hr(
+            "Could not create a Direct3D 12 device.\n\n"
+            "d3d12.dll loaded, but refused the request.",
+            hr);
         DestroyWindow(hwnd);
         return 1;
     }
@@ -685,10 +693,10 @@ int aio_run_d3d12_npu(HINSTANCE hinst, int quality, int windowed) {
     IDXGISwapChain1 *swap1 = NULL;
     IDXGISwapChain3 *swap = NULL;
     if (queue && factory)
-        IDXGIFactory2_CreateSwapChainForHwnd(factory, (IUnknown *)queue, hwnd, &scd, NULL, NULL, &swap1);
-    if (swap1) IDXGISwapChain1_QueryInterface(swap1, &IID_IDXGISwapChain3, (void **)&swap);
+        hr = IDXGIFactory2_CreateSwapChainForHwnd(factory, (IUnknown *)queue, hwnd, &scd, NULL, NULL, &swap1);
+    if (swap1) hr = IDXGISwapChain1_QueryInterface(swap1, &IID_IDXGISwapChain3, (void **)&swap);
     if (!swap) {
-        npu_fail_box("Could not create the Direct3D 12 swapchain.");
+        npu_fail_box_hr("Could not create the Direct3D 12 swapchain.", hr);
         DestroyWindow(hwnd);
         return 1;
     }

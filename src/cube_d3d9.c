@@ -28,6 +28,7 @@
 
 #include "cube_d3d9.h"
 #include "cube_embed.h"
+#include "hr_text.h"
 #include "hud.h"
 #include "bench.h"
 #include "watchdog.h"
@@ -159,6 +160,10 @@ static void fail_box(const char *msg) {
     MessageBoxA(NULL, msg, "AIO Graphics Test - Direct3D 9", MB_OK | MB_ICONERROR);
 }
 
+static void fail_box_hr(const char *msg, HRESULT hr) {
+    aio_fail_box_hr("AIO Graphics Test - Direct3D 9", msg, hr);
+}
+
 int aio_run_d3d9_cube(HINSTANCE hinst) {
     const char *api = "Direct3D 9";
     const char *cls = "AIOD3D9Cube";
@@ -220,9 +225,10 @@ int aio_run_d3d9_cube(HINSTANCE hinst) {
         hr = IDirect3D9_CreateDevice(d3d, D3DADAPTER_DEFAULT, D3DDEVTYPE_HAL, hwnd,
                                      D3DCREATE_SOFTWARE_VERTEXPROCESSING, &pp, &dev);
     if (FAILED(hr) || !dev) {
-        fail_box(
+        fail_box_hr(
             "Could not create a Direct3D 9 device.\n\n"
-            "This container's GPU/driver doesn't expose D3D9 (DXVK).");
+            "d3d9.dll loaded, but refused the request.",
+            hr);
         IDirect3D9_Release(d3d);
         DestroyWindow(hwnd);
         return 1;
@@ -395,10 +401,10 @@ int aio_dx9_embed_init(int w, int h) {
 
     hr = IDirect3D9_CreateDevice(g_embed_d3d, D3DADAPTER_DEFAULT, D3DDEVTYPE_HAL, g_embed_hwnd,
                                  D3DCREATE_HARDWARE_VERTEXPROCESSING, &pp, &g_embed_dev);
-    if (FAILED(hr) || !g_embed_dev)
+    if (aio_embed_failed(hr) || !g_embed_dev)
         hr = IDirect3D9_CreateDevice(g_embed_d3d, D3DADAPTER_DEFAULT, D3DDEVTYPE_HAL, g_embed_hwnd,
                                      D3DCREATE_SOFTWARE_VERTEXPROCESSING, &pp, &g_embed_dev);
-    if (FAILED(hr) || !g_embed_dev) { aio_dx9_embed_cleanup(); return 1; }
+    if (aio_embed_failed(hr) || !g_embed_dev) { aio_dx9_embed_cleanup(); return 1; }
 
     IDirect3DDevice9_SetRenderState(g_embed_dev, D3DRS_ZENABLE, D3DZB_TRUE);
     IDirect3DDevice9_SetRenderState(g_embed_dev, D3DRS_LIGHTING, FALSE);
@@ -406,24 +412,24 @@ int aio_dx9_embed_init(int w, int h) {
 
     hr = IDirect3DDevice9_CreateRenderTarget(g_embed_dev, w, h, D3DFMT_X8R8G8B8,
                                              D3DMULTISAMPLE_NONE, 0, FALSE, &g_embed_rt, NULL);
-    if (FAILED(hr) || !g_embed_rt) { aio_dx9_embed_cleanup(); return 1; }
+    if (aio_embed_failed(hr) || !g_embed_rt) { aio_dx9_embed_cleanup(); return 1; }
 
     hr = IDirect3DDevice9_CreateDepthStencilSurface(g_embed_dev, w, h, D3DFMT_D24S8,
                                                     D3DMULTISAMPLE_NONE, 0, TRUE, &g_embed_ds, NULL);
-    if (FAILED(hr) || !g_embed_ds) { aio_dx9_embed_cleanup(); return 1; }
+    if (aio_embed_failed(hr) || !g_embed_ds) { aio_dx9_embed_cleanup(); return 1; }
 
-    if (FAILED(IDirect3DDevice9_SetRenderTarget(g_embed_dev, 0, g_embed_rt))) {
+    if (aio_embed_failed(IDirect3DDevice9_SetRenderTarget(g_embed_dev, 0, g_embed_rt))) {
         aio_dx9_embed_cleanup();
         return 1;
     }
-    if (FAILED(IDirect3DDevice9_SetDepthStencilSurface(g_embed_dev, g_embed_ds))) {
+    if (aio_embed_failed(IDirect3DDevice9_SetDepthStencilSurface(g_embed_dev, g_embed_ds))) {
         aio_dx9_embed_cleanup();
         return 1;
     }
 
     hr = IDirect3DDevice9_CreateOffscreenPlainSurface(g_embed_dev, w, h, D3DFMT_X8R8G8B8,
                                                       D3DPOOL_SYSTEMMEM, &g_embed_sys, NULL);
-    if (FAILED(hr) || !g_embed_sys) { aio_dx9_embed_cleanup(); return 1; }
+    if (aio_embed_failed(hr) || !g_embed_sys) { aio_dx9_embed_cleanup(); return 1; }
 
     g_embed_px = (unsigned char *)malloc((size_t)w * (size_t)h * 4);
     if (!g_embed_px) { aio_dx9_embed_cleanup(); return 1; }

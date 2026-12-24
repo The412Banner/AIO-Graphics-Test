@@ -37,6 +37,7 @@
 #include "cube_d3d12.h"
 extern void aio_diag_log(const char *msg);
 #include "cube_embed.h"
+#include "hr_text.h"
 #include "hud.h"
 #include "bench.h"
 #include "watchdog.h"
@@ -180,6 +181,10 @@ static void fail_box(const char *msg) {
     MessageBoxA(NULL, msg, "AIO Graphics Test - Direct3D 12", MB_OK | MB_ICONERROR);
 }
 
+static void fail_box_hr(const char *msg, HRESULT hr) {
+    aio_fail_box_hr("AIO Graphics Test - Direct3D 12", msg, hr);
+}
+
 // mingw-w64 gates the COBJMACRO for GetCPUDescriptorHandleForHeapStart behind
 // WIDL_C_INLINE_WRAPPERS (which mis-compiles on this toolchain). Its vtable uses
 // the explicit-aggregate-return form (This, out*), so call that directly.
@@ -258,10 +263,12 @@ int aio_run_d3d12_cube(HINSTANCE hinst) {
     }
 
     ID3D12Device *dev = NULL;
-    if (FAILED(p_create(NULL, D3D_FEATURE_LEVEL_11_0, &IID_ID3D12Device, (void **)&dev)) || !dev) {
-        fail_box(
+    HRESULT hr = p_create(NULL, D3D_FEATURE_LEVEL_11_0, &IID_ID3D12Device, (void **)&dev);
+    if (FAILED(hr) || !dev) {
+        fail_box_hr(
             "Could not create a Direct3D 12 device.\n\n"
-            "This container's GPU/driver doesn't expose D3D12 (VKD3D-Proton).");
+            "d3d12.dll loaded, but refused the request.",
+            hr);
         DestroyWindow(hwnd);
         return 1;
     }
@@ -284,11 +291,11 @@ int aio_run_d3d12_cube(HINSTANCE hinst) {
     scd.BufferCount = FRAME_COUNT;
     scd.SwapEffect = DXGI_SWAP_EFFECT_FLIP_DISCARD;
     IDXGISwapChain1 *swap1 = NULL;
-    IDXGIFactory2_CreateSwapChainForHwnd(factory, (IUnknown *)queue, hwnd, &scd, NULL, NULL, &swap1);
+    hr = IDXGIFactory2_CreateSwapChainForHwnd(factory, (IUnknown *)queue, hwnd, &scd, NULL, NULL, &swap1);
     IDXGISwapChain3 *swap = NULL;
-    if (swap1) IDXGISwapChain1_QueryInterface(swap1, &IID_IDXGISwapChain3, (void **)&swap);
+    if (swap1) hr = IDXGISwapChain1_QueryInterface(swap1, &IID_IDXGISwapChain3, (void **)&swap);
     if (!swap) {
-        fail_box("Could not create the Direct3D 12 swapchain.");
+        fail_box_hr("Could not create the Direct3D 12 swapchain.", hr);
         DestroyWindow(hwnd);
         return 1;
     }
@@ -355,8 +362,9 @@ int aio_run_d3d12_cube(HINSTANCE hinst) {
         rs.pParameters = &rp;
         rs.Flags = D3D12_ROOT_SIGNATURE_FLAG_ALLOW_INPUT_ASSEMBLER_INPUT_LAYOUT;
         ID3DBlob *sig = NULL, *err = NULL;
-        if (FAILED(p_serialize(&rs, D3D_ROOT_SIGNATURE_VERSION_1, &sig, &err)) || !sig) {
-            fail_box("Failed to serialize the D3D12 root signature.");
+        hr = p_serialize(&rs, D3D_ROOT_SIGNATURE_VERSION_1, &sig, &err);
+        if (FAILED(hr) || !sig) {
+            fail_box_hr("Failed to serialize the D3D12 root signature.", hr);
             DestroyWindow(hwnd);
             return 1;
         }
@@ -369,11 +377,11 @@ int aio_run_d3d12_cube(HINSTANCE hinst) {
 
     // Compile shaders + build the PSO.
     ID3DBlob *vsb = NULL, *psb = NULL, *err = NULL;
-    if (FAILED(p_compile(kHLSL, strlen(kHLSL), "cube.hlsl", NULL, NULL, "VSMain", "vs_5_0", 0, 0,
-                         &vsb, &err)) ||
-        FAILED(p_compile(kHLSL, strlen(kHLSL), "cube.hlsl", NULL, NULL, "PSMain", "ps_5_0", 0, 0,
-                         &psb, &err))) {
-        fail_box("Failed to compile the Direct3D 12 cube shaders.");
+    if (FAILED(hr = p_compile(kHLSL, strlen(kHLSL), "cube.hlsl", NULL, NULL, "VSMain", "vs_5_0", 0,
+                              0, &vsb, &err)) ||
+        FAILED(hr = p_compile(kHLSL, strlen(kHLSL), "cube.hlsl", NULL, NULL, "PSMain", "ps_5_0", 0,
+                              0, &psb, &err))) {
+        fail_box_hr("Failed to compile the Direct3D 12 cube shaders.", hr);
         DestroyWindow(hwnd);
         return 1;
     }
@@ -405,9 +413,10 @@ int aio_run_d3d12_cube(HINSTANCE hinst) {
         pd.RTVFormats[0] = DXGI_FORMAT_R8G8B8A8_UNORM;
         pd.DSVFormat = DXGI_FORMAT_D32_FLOAT;
         pd.SampleDesc.Count = 1;
-        if (FAILED(ID3D12Device_CreateGraphicsPipelineState(dev, &pd, &IID_ID3D12PipelineState,
-                                                            (void **)&pso))) {
-            fail_box("Failed to create the Direct3D 12 pipeline state.");
+        hr = ID3D12Device_CreateGraphicsPipelineState(dev, &pd, &IID_ID3D12PipelineState,
+                                                      (void **)&pso);
+        if (FAILED(hr)) {
+            fail_box_hr("Failed to create the Direct3D 12 pipeline state.", hr);
             DestroyWindow(hwnd);
             return 1;
         }
@@ -721,7 +730,7 @@ int aio_dx12_embed_init(int w, int h) {
         g_e12_d3dclib ? (PFN_D3DCompile)GetProcAddress(g_e12_d3dclib, "D3DCompile") : NULL;
     if (!p_create || !p_serialize || !p_compile) { aio_dx12_embed_cleanup(); return 1; }
 
-    if (FAILED(p_create(NULL, D3D_FEATURE_LEVEL_11_0, &IID_ID3D12Device, (void **)&g_e12_dev)) ||
+    if (aio_embed_failed(p_create(NULL, D3D_FEATURE_LEVEL_11_0, &IID_ID3D12Device, (void **)&g_e12_dev)) ||
         !g_e12_dev) {
         aio_dx12_embed_cleanup();
         return 1;
@@ -730,7 +739,7 @@ int aio_dx12_embed_init(int w, int h) {
     D3D12_COMMAND_QUEUE_DESC qd;
     memset(&qd, 0, sizeof(qd));
     qd.Type = D3D12_COMMAND_LIST_TYPE_DIRECT;
-    if (FAILED(ID3D12Device_CreateCommandQueue(g_e12_dev, &qd, &IID_ID3D12CommandQueue,
+    if (aio_embed_failed(ID3D12Device_CreateCommandQueue(g_e12_dev, &qd, &IID_ID3D12CommandQueue,
                                                (void **)&g_e12_queue))) {
         aio_dx12_embed_cleanup();
         return 1;
@@ -764,7 +773,7 @@ int aio_dx12_embed_init(int w, int h) {
         memset(&cv, 0, sizeof(cv));
         cv.Format = DXGI_FORMAT_R8G8B8A8_UNORM;
         cv.Color[0] = 8 / 255.0f; cv.Color[1] = 12 / 255.0f; cv.Color[2] = 17 / 255.0f; cv.Color[3] = 1.0f;
-        if (FAILED(ID3D12Device_CreateCommittedResource(g_e12_dev, &hp, D3D12_HEAP_FLAG_NONE, &rd,
+        if (aio_embed_failed(ID3D12Device_CreateCommittedResource(g_e12_dev, &hp, D3D12_HEAP_FLAG_NONE, &rd,
                                                         D3D12_RESOURCE_STATE_RENDER_TARGET, &cv,
                                                         &IID_ID3D12Resource, (void **)&g_e12_rt))) {
             aio_dx12_embed_cleanup();
@@ -811,7 +820,7 @@ int aio_dx12_embed_init(int w, int h) {
         rs.pParameters = &rp;
         rs.Flags = D3D12_ROOT_SIGNATURE_FLAG_ALLOW_INPUT_ASSEMBLER_INPUT_LAYOUT;
         ID3DBlob *sig = NULL, *serr = NULL;
-        if (FAILED(p_serialize(&rs, D3D_ROOT_SIGNATURE_VERSION_1, &sig, &serr)) || !sig) {
+        if (aio_embed_failed(p_serialize(&rs, D3D_ROOT_SIGNATURE_VERSION_1, &sig, &serr)) || !sig) {
             if (serr) ID3D10Blob_Release(serr);
             aio_dx12_embed_cleanup();
             return 1;
@@ -827,9 +836,9 @@ int aio_dx12_embed_init(int w, int h) {
     // Shaders + PSO.
     {
         ID3DBlob *vsb = NULL, *psb = NULL, *cerr = NULL;
-        if (FAILED(p_compile(kHLSL, strlen(kHLSL), "cube.hlsl", NULL, NULL, "VSMain", "vs_5_0", 0, 0,
+        if (aio_embed_failed(p_compile(kHLSL, strlen(kHLSL), "cube.hlsl", NULL, NULL, "VSMain", "vs_5_0", 0, 0,
                              &vsb, &cerr)) ||
-            FAILED(p_compile(kHLSL, strlen(kHLSL), "cube.hlsl", NULL, NULL, "PSMain", "ps_5_0", 0, 0,
+            aio_embed_failed(p_compile(kHLSL, strlen(kHLSL), "cube.hlsl", NULL, NULL, "PSMain", "ps_5_0", 0, 0,
                              &psb, &cerr))) {
             if (vsb) ID3D10Blob_Release(vsb);
             if (psb) ID3D10Blob_Release(psb);

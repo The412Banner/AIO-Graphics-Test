@@ -38,6 +38,7 @@
 
 #include "cube_ddraw.h"
 #include "cube_embed.h"
+#include "hr_text.h"
 #include "hud.h"
 #include "bench.h"
 #include "watchdog.h"
@@ -157,6 +158,10 @@ static void fail_box(const char *msg) {
     MessageBoxA(NULL, msg, "AIO Graphics Test - DirectDraw", MB_OK | MB_ICONERROR);
 }
 
+static void fail_box_hr(const char *msg, HRESULT hr) {
+    aio_fail_box_hr("AIO Graphics Test - DirectDraw", msg, hr);
+}
+
 // --- Z-buffer format search (DX7 EnumZBufferFormats). Prefer a depth-only
 //     format, preferring 24- then 16- then 32-bit. ---
 typedef struct {
@@ -206,8 +211,9 @@ static void ddraw_present(IDirectDrawSurface7 *primary, IDirectDrawSurface7 *bac
 static int run_dd7(HINSTANCE hinst, HWND hwnd, IDirectDraw7 *dd, IDirectDrawSurface7 *primary,
                    IDirectDrawSurface7 *backbuf, const char *api) {
     IDirect3D7 *d3d = NULL;
-    if (FAILED(IDirectDraw7_QueryInterface(dd, &IID_IDirect3D7, (void **)&d3d)) || !d3d) {
-        fail_box("Could not obtain IDirect3D7 (no Direct3D in this container's DirectDraw?).");
+    HRESULT hr = IDirectDraw7_QueryInterface(dd, &IID_IDirect3D7, (void **)&d3d);
+    if (FAILED(hr) || !d3d) {
+        fail_box_hr("Could not obtain IDirect3D7 (no Direct3D in this container's DirectDraw?).", hr);
         return 1;
     }
 
@@ -240,11 +246,12 @@ static int run_dd7(HINSTANCE hinst, HWND hwnd, IDirectDraw7 *dd, IDirectDrawSurf
     static const IID *kDevs[] = {&IID_IDirect3DTnLHalDevice, &IID_IDirect3DHALDevice,
                                  &IID_IDirect3DRGBDevice};
     for (int i = 0; i < 3 && !dev; i++)
-        IDirect3D7_CreateDevice(d3d, kDevs[i], backbuf, &dev);
+        hr = IDirect3D7_CreateDevice(d3d, kDevs[i], backbuf, &dev);
     if (!dev) {
-        fail_box(
+        fail_box_hr(
             "Could not create a Direct3D 7 device.\n\n"
-            "This container's DirectDraw/wined3d doesn't expose a usable 3D device.");
+            "ddraw.dll loaded, but refused the request.",
+            hr);
         if (zbuf) IDirectDrawSurface7_Release(zbuf);
         IDirect3D7_Release(d3d);
         return 1;
@@ -490,8 +497,9 @@ int aio_run_ddraw_cube(HINSTANCE hinst, const char *variant) {
     }
 
     IDirectDraw7 *dd = NULL;
-    if (FAILED(p_create(NULL, (void **)&dd, &IID_IDirectDraw7, NULL)) || !dd) {
-        fail_box("DirectDrawCreateEx failed.");
+    HRESULT hr = p_create(NULL, (void **)&dd, &IID_IDirectDraw7, NULL);
+    if (FAILED(hr) || !dd) {
+        fail_box_hr("DirectDrawCreateEx failed.", hr);
         DestroyWindow(hwnd);
         return 1;
     }
@@ -505,8 +513,9 @@ int aio_run_ddraw_cube(HINSTANCE hinst, const char *variant) {
     ddsd.dwFlags = DDSD_CAPS;
     ddsd.ddsCaps.dwCaps = DDSCAPS_PRIMARYSURFACE;
     IDirectDrawSurface7 *primary = NULL;
-    if (FAILED(IDirectDraw7_CreateSurface(dd, &ddsd, &primary, NULL)) || !primary) {
-        fail_box("Could not create the DirectDraw primary surface.");
+    hr = IDirectDraw7_CreateSurface(dd, &ddsd, &primary, NULL);
+    if (FAILED(hr) || !primary) {
+        fail_box_hr("Could not create the DirectDraw primary surface.", hr);
         IDirectDraw7_Release(dd);
         DestroyWindow(hwnd);
         return 1;
@@ -530,8 +539,9 @@ int aio_run_ddraw_cube(HINSTANCE hinst, const char *variant) {
     if (FAILED(IDirectDraw7_CreateSurface(dd, &ddsd, &backbuf, NULL)) || !backbuf) {
         // Retry in system memory (no video-memory 3D target available).
         ddsd.ddsCaps.dwCaps = (bbcaps & ~DDSCAPS_VIDEOMEMORY) | DDSCAPS_SYSTEMMEMORY;
-        if (FAILED(IDirectDraw7_CreateSurface(dd, &ddsd, &backbuf, NULL)) || !backbuf) {
-            fail_box("Could not create a DirectDraw back buffer.");
+        hr = IDirectDraw7_CreateSurface(dd, &ddsd, &backbuf, NULL);
+        if (FAILED(hr) || !backbuf) {
+            fail_box_hr("Could not create a DirectDraw back buffer.", hr);
             if (clipper) IDirectDrawClipper_Release(clipper);
             IDirectDrawSurface7_Release(primary);
             IDirectDraw7_Release(dd);
@@ -600,7 +610,7 @@ int aio_ddraw_embed_init(int w, int h) {
         return 1;
     }
 
-    if (FAILED(p_create(NULL, (void **)&g_dd, &IID_IDirectDraw7, NULL)) || !g_dd) {
+    if (aio_embed_failed(p_create(NULL, (void **)&g_dd, &IID_IDirectDraw7, NULL)) || !g_dd) {
         aio_ddraw_embed_cleanup();
         return 1;
     }
@@ -623,10 +633,10 @@ int aio_ddraw_embed_init(int w, int h) {
     rd.ddpfPixelFormat.dwGBitMask = 0x0000FF00;
     rd.ddpfPixelFormat.dwBBitMask = 0x000000FF;
     rd.ddsCaps.dwCaps = DDSCAPS_OFFSCREENPLAIN | DDSCAPS_3DDEVICE | DDSCAPS_SYSTEMMEMORY;
-    if (FAILED(IDirectDraw7_CreateSurface(g_dd, &rd, &g_rt, NULL)) || !g_rt) {
+    if (aio_embed_failed(IDirectDraw7_CreateSurface(g_dd, &rd, &g_rt, NULL)) || !g_rt) {
         g_rt = NULL;
         rd.ddsCaps.dwCaps = DDSCAPS_OFFSCREENPLAIN | DDSCAPS_3DDEVICE | DDSCAPS_VIDEOMEMORY;
-        if (FAILED(IDirectDraw7_CreateSurface(g_dd, &rd, &g_rt, NULL)) || !g_rt) {
+        if (aio_embed_failed(IDirectDraw7_CreateSurface(g_dd, &rd, &g_rt, NULL)) || !g_rt) {
             g_rt = NULL;
             aio_ddraw_embed_cleanup();
             return 1;
@@ -634,7 +644,7 @@ int aio_ddraw_embed_init(int w, int h) {
     }
 
     // IDirect3D7 for enumeration / device creation.
-    if (FAILED(IDirectDraw7_QueryInterface(g_dd, &IID_IDirect3D7, (void **)&g_d3d)) || !g_d3d) {
+    if (aio_embed_failed(IDirectDraw7_QueryInterface(g_dd, &IID_IDirect3D7, (void **)&g_d3d)) || !g_d3d) {
         g_d3d = NULL;
         aio_ddraw_embed_cleanup();
         return 1;
@@ -656,7 +666,7 @@ int aio_ddraw_embed_init(int w, int h) {
         zd.dwHeight = h;
         zd.ddsCaps.dwCaps = DDSCAPS_ZBUFFER | DDSCAPS_SYSTEMMEMORY;
         zd.ddpfPixelFormat = zs.pf;
-        if (FAILED(IDirectDraw7_CreateSurface(g_dd, &zd, &g_zbuf, NULL))) {
+        if (aio_embed_failed(IDirectDraw7_CreateSurface(g_dd, &zd, &g_zbuf, NULL))) {
             g_zbuf = NULL;
             zd.ddsCaps.dwCaps = DDSCAPS_ZBUFFER | DDSCAPS_VIDEOMEMORY;
             IDirectDraw7_CreateSurface(g_dd, &zd, &g_zbuf, NULL);

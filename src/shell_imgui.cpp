@@ -56,6 +56,7 @@ static HostMode g_host = HOST_D3D11;
 #include "menu.h"  // AIO_VERSION
 #include "cube_d3d11_scene.h"  // Phase 2: embed the DX11 scene registry in the viewport
 #include "cube_embed.h"        // Phase 4: embed the cross-API backends via offscreen readback
+#include "hr_text.h"           // aio_embed_hr, aio_hr_text
 #include "hdr_scene.h"         // HDR test card (owns the swapchain while selected)
 #include <algorithm>           // std::sort for the percentile lows
 
@@ -1208,11 +1209,14 @@ static void drive_embed_backend(const AioEmbedBackend *bk, int w, int h, double 
         g_embed_active = bk;
         snprintf(dbg, sizeof(dbg), "switch: init begin (%dx%d)", w, h);
         aio_diag_log(dbg);
+        aio_embed_hr = S_OK;
         g_embed_ok = (bk->init(w, h) == 0);
-        snprintf(dbg, sizeof(dbg), "switch: init end, ok=%d", (int)g_embed_ok);
+        snprintf(dbg, sizeof(dbg), "switch: init end, ok=%d hr=0x%08lX", (int)g_embed_ok,
+                 g_embed_ok ? 0ul : (unsigned long)aio_embed_hr);
         aio_diag_log(dbg);
         g_embed_bw = w; g_embed_bh = h;
     } else if (g_embed_ok && (w != g_embed_bw || h != g_embed_bh)) {
+        aio_embed_hr = S_OK;
         g_embed_ok = (bk->resize(w, h) == 0);
         g_embed_bw = w; g_embed_bh = h;
     }
@@ -2862,7 +2866,15 @@ static void draw_viewport(ImDrawList *dl, ImVec2 o, float w, float h, float fps,
         float tw = text_w(g_ui_big, 22.0f, line1);
         text_at(dl, g_ui_big, 22.0f, ImVec2(o.x + (w - tw) * 0.5f, o.y + h * 0.5f - 30.0f),
                 PAL.text, line1);  // theme-aware (empty backdrop follows theme)
-        const char *sub = "the DXVK / VKD3D / driver for this API isn't present";
+        // With an error code the API's DLL did load, so say what it answered instead.
+        char sub[128];
+        if (FAILED(aio_embed_hr)) {
+            char code[64];
+            aio_hr_text(aio_embed_hr, code, sizeof(code));
+            snprintf(sub, sizeof(sub), "it loaded, but failed to start: %s", code);
+        } else {
+            snprintf(sub, sizeof(sub), "the DXVK / VKD3D / driver for this API isn't present");
+        }
         float sw = text_w(g_mono, 12.0f, sub);
         text_at(dl, g_mono, 12.0f, ImVec2(o.x + (w - sw) * 0.5f, o.y + h * 0.5f + 6.0f),
                 PAL.muted, sub);

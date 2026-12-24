@@ -28,6 +28,7 @@
 
 #include "cube_d3d8.h"
 #include "cube_embed.h"
+#include "hr_text.h"
 #include "hud.h"
 #include "bench.h"
 #include "watchdog.h"
@@ -159,6 +160,10 @@ static void fail_box(const char *msg) {
     MessageBoxA(NULL, msg, "AIO Graphics Test - Direct3D 8", MB_OK | MB_ICONERROR);
 }
 
+static void fail_box_hr(const char *msg, HRESULT hr) {
+    aio_fail_box_hr("AIO Graphics Test - Direct3D 8", msg, hr);
+}
+
 int aio_run_d3d8_cube(HINSTANCE hinst) {
     const char *api = "Direct3D 8";
     const char *cls = "AIOD3D8Cube";
@@ -228,9 +233,10 @@ int aio_run_d3d8_cube(HINSTANCE hinst) {
         hr = IDirect3D8_CreateDevice(d3d, D3DADAPTER_DEFAULT, D3DDEVTYPE_HAL, hwnd,
                                      D3DCREATE_SOFTWARE_VERTEXPROCESSING, &pp, &dev);
     if (FAILED(hr) || !dev) {
-        fail_box(
+        fail_box_hr(
             "Could not create a Direct3D 8 device.\n\n"
-            "This container's GPU/driver doesn't expose D3D8 (DXVK d3d8 wrapper).");
+            "d3d8.dll loaded, but refused the request.",
+            hr);
         IDirect3D8_Release(d3d);
         DestroyWindow(hwnd);
         return 1;
@@ -389,7 +395,7 @@ int aio_dx8_embed_init(int w, int h) {
 
     D3DDISPLAYMODE mode;
     memset(&mode, 0, sizeof(mode));
-    if (FAILED(IDirect3D8_GetAdapterDisplayMode(g_embed_d3d, D3DADAPTER_DEFAULT, &mode))) goto fail;
+    if (aio_embed_failed(IDirect3D8_GetAdapterDisplayMode(g_embed_d3d, D3DADAPTER_DEFAULT, &mode))) goto fail;
     g_embed_fmt = mode.Format;
 
     D3DPRESENT_PARAMETERS pp;
@@ -409,18 +415,18 @@ int aio_dx8_embed_init(int w, int h) {
     HRESULT hr = IDirect3D8_CreateDevice(g_embed_d3d, D3DADAPTER_DEFAULT, D3DDEVTYPE_HAL,
                                          g_embed_hwnd, D3DCREATE_HARDWARE_VERTEXPROCESSING, &pp,
                                          &g_embed_dev);
-    if (FAILED(hr) || !g_embed_dev)
+    if (aio_embed_failed(hr) || !g_embed_dev)
         hr = IDirect3D8_CreateDevice(g_embed_d3d, D3DADAPTER_DEFAULT, D3DDEVTYPE_HAL, g_embed_hwnd,
                                      D3DCREATE_SOFTWARE_VERTEXPROCESSING, &pp, &g_embed_dev);
-    if (FAILED(hr) || !g_embed_dev) goto fail;
+    if (aio_embed_failed(hr) || !g_embed_dev) goto fail;
 
     IDirect3DDevice8_SetRenderState(g_embed_dev, D3DRS_ZENABLE, D3DZB_TRUE);
     IDirect3DDevice8_SetRenderState(g_embed_dev, D3DRS_LIGHTING, FALSE);
     IDirect3DDevice8_SetRenderState(g_embed_dev, D3DRS_CULLMODE, D3DCULL_NONE);
 
-    if (FAILED(IDirect3DDevice8_GetBackBuffer(g_embed_dev, 0, D3DBACKBUFFER_TYPE_MONO, &g_embed_bb)))
+    if (aio_embed_failed(IDirect3DDevice8_GetBackBuffer(g_embed_dev, 0, D3DBACKBUFFER_TYPE_MONO, &g_embed_bb)))
         goto fail;
-    if (FAILED(IDirect3DDevice8_CreateImageSurface(g_embed_dev, w, h, mode.Format, &g_embed_sys)))
+    if (aio_embed_failed(IDirect3DDevice8_CreateImageSurface(g_embed_dev, w, h, mode.Format, &g_embed_sys)))
         goto fail;
 
     g_embed_px = (unsigned char *)malloc((size_t)w * (size_t)h * 4);

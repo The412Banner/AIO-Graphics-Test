@@ -31,6 +31,7 @@
 
 #include "cube_d3d10.h"
 #include "cube_embed.h"
+#include "hr_text.h"
 #include "hud.h"
 #include "bench.h"
 #include "watchdog.h"
@@ -175,6 +176,10 @@ static void fail_box(const char *msg) {
     MessageBoxA(NULL, msg, "AIO Graphics Test - Direct3D 10", MB_OK | MB_ICONERROR);
 }
 
+static void fail_box_hr(const char *msg, HRESULT hr) {
+    aio_fail_box_hr("AIO Graphics Test - Direct3D 10", msg, hr);
+}
+
 static ID3DBlob *compile_hlsl(const char *src, const char *entry, const char *target) {
     ID3DBlob *out = NULL, *err = NULL;
     HRESULT hr = g_compile(src, strlen(src), "aio_d3d10", NULL, NULL, entry, target, 0, 0, &out, &err);
@@ -243,9 +248,10 @@ int aio_run_d3d10_cube(HINSTANCE hinst) {
     HRESULT hr = p_create(NULL, D3D10_DRIVER_TYPE_HARDWARE, NULL, 0, D3D10_SDK_VERSION, &scd, &swap,
                           &dev);
     if (FAILED(hr) || !dev) {
-        fail_box(
-            "Direct3D 10 is not available in this container.\n\n"
-            "Could not create a D3D10 device + swapchain (no d3d10.dll / DXVK?).");
+        fail_box_hr(
+            "Could not create a Direct3D 10 device + swapchain.\n\n"
+            "d3d10.dll loaded, but refused the request.",
+            hr);
         DestroyWindow(hwnd);
         return 1;
     }
@@ -527,7 +533,7 @@ int aio_dx10_embed_init(int w, int h) {
     if (!p_create) { aio_dx10_embed_cleanup(); return 1; }
 
     HRESULT hr = p_create(NULL, D3D10_DRIVER_TYPE_HARDWARE, NULL, 0, D3D10_SDK_VERSION, &g_dev);
-    if (FAILED(hr) || !g_dev) { aio_dx10_embed_cleanup(); return 1; }
+    if (aio_embed_failed(hr) || !g_dev) { aio_dx10_embed_cleanup(); return 1; }
 
     if (!g_compile) {
         HMODULE d3dc = LoadLibraryA("d3dcompiler_47.dll");
@@ -547,11 +553,11 @@ int aio_dx10_embed_init(int w, int h) {
     td.SampleDesc.Count = 1;
     td.Usage = D3D10_USAGE_DEFAULT;
     td.BindFlags = D3D10_BIND_RENDER_TARGET;
-    if (FAILED(ID3D10Device_CreateTexture2D(g_dev, &td, NULL, &g_rt)) || !g_rt) {
+    if (aio_embed_failed(ID3D10Device_CreateTexture2D(g_dev, &td, NULL, &g_rt)) || !g_rt) {
         aio_dx10_embed_cleanup();
         return 1;
     }
-    if (FAILED(ID3D10Device_CreateRenderTargetView(g_dev, (ID3D10Resource *)g_rt, NULL, &g_rtv)) ||
+    if (aio_embed_failed(ID3D10Device_CreateRenderTargetView(g_dev, (ID3D10Resource *)g_rt, NULL, &g_rtv)) ||
         !g_rtv) {
         aio_dx10_embed_cleanup();
         return 1;
@@ -568,11 +574,11 @@ int aio_dx10_embed_init(int w, int h) {
     dd.SampleDesc.Count = 1;
     dd.Usage = D3D10_USAGE_DEFAULT;
     dd.BindFlags = D3D10_BIND_DEPTH_STENCIL;
-    if (FAILED(ID3D10Device_CreateTexture2D(g_dev, &dd, NULL, &g_depth)) || !g_depth) {
+    if (aio_embed_failed(ID3D10Device_CreateTexture2D(g_dev, &dd, NULL, &g_depth)) || !g_depth) {
         aio_dx10_embed_cleanup();
         return 1;
     }
-    if (FAILED(ID3D10Device_CreateDepthStencilView(g_dev, (ID3D10Resource *)g_depth, NULL,
+    if (aio_embed_failed(ID3D10Device_CreateDepthStencilView(g_dev, (ID3D10Resource *)g_depth, NULL,
                                                    &g_dsv)) ||
         !g_dsv) {
         aio_dx10_embed_cleanup();
@@ -591,7 +597,7 @@ int aio_dx10_embed_init(int w, int h) {
     sd.Usage = D3D10_USAGE_STAGING;
     sd.BindFlags = 0;
     sd.CPUAccessFlags = D3D10_CPU_ACCESS_READ;
-    if (FAILED(ID3D10Device_CreateTexture2D(g_dev, &sd, NULL, &g_stage)) || !g_stage) {
+    if (aio_embed_failed(ID3D10Device_CreateTexture2D(g_dev, &sd, NULL, &g_stage)) || !g_stage) {
         aio_dx10_embed_cleanup();
         return 1;
     }
@@ -602,7 +608,7 @@ int aio_dx10_embed_init(int w, int h) {
     dsd.DepthEnable = TRUE;
     dsd.DepthWriteMask = D3D10_DEPTH_WRITE_MASK_ALL;
     dsd.DepthFunc = D3D10_COMPARISON_LESS;
-    if (FAILED(ID3D10Device_CreateDepthStencilState(g_dev, &dsd, &g_dss)) || !g_dss) {
+    if (aio_embed_failed(ID3D10Device_CreateDepthStencilState(g_dev, &dsd, &g_dss)) || !g_dss) {
         aio_dx10_embed_cleanup();
         return 1;
     }
@@ -613,7 +619,7 @@ int aio_dx10_embed_init(int w, int h) {
     rsd.FillMode = D3D10_FILL_SOLID;
     rsd.CullMode = D3D10_CULL_NONE;
     rsd.DepthClipEnable = TRUE;
-    if (FAILED(ID3D10Device_CreateRasterizerState(g_dev, &rsd, &g_rs)) || !g_rs) {
+    if (aio_embed_failed(ID3D10Device_CreateRasterizerState(g_dev, &rsd, &g_rs)) || !g_rs) {
         aio_dx10_embed_cleanup();
         return 1;
     }
@@ -628,9 +634,9 @@ int aio_dx10_embed_init(int w, int h) {
         aio_dx10_embed_cleanup();
         return 1;
     }
-    if (FAILED(ID3D10Device_CreateVertexShader(g_dev, ID3D10Blob_GetBufferPointer(vsb),
+    if (aio_embed_failed(ID3D10Device_CreateVertexShader(g_dev, ID3D10Blob_GetBufferPointer(vsb),
                                                ID3D10Blob_GetBufferSize(vsb), &g_vs)) ||
-        FAILED(ID3D10Device_CreatePixelShader(g_dev, ID3D10Blob_GetBufferPointer(psb),
+        aio_embed_failed(ID3D10Device_CreatePixelShader(g_dev, ID3D10Blob_GetBufferPointer(psb),
                                               ID3D10Blob_GetBufferSize(psb), &g_ps))) {
         ID3D10Blob_Release(vsb);
         ID3D10Blob_Release(psb);
@@ -646,7 +652,7 @@ int aio_dx10_embed_init(int w, int h) {
                                                  ID3D10Blob_GetBufferSize(vsb), &g_layout);
     ID3D10Blob_Release(vsb);
     ID3D10Blob_Release(psb);
-    if (FAILED(lhr) || !g_layout) { aio_dx10_embed_cleanup(); return 1; }
+    if (aio_embed_failed(lhr) || !g_layout) { aio_dx10_embed_cleanup(); return 1; }
 
     // Vertex buffer (immutable) + constant buffer (dynamic).
     ColVertex verts[36];
@@ -659,7 +665,7 @@ int aio_dx10_embed_init(int w, int h) {
     D3D10_SUBRESOURCE_DATA sr;
     memset(&sr, 0, sizeof(sr));
     sr.pSysMem = verts;
-    if (FAILED(ID3D10Device_CreateBuffer(g_dev, &vbd, &sr, &g_vbo)) || !g_vbo) {
+    if (aio_embed_failed(ID3D10Device_CreateBuffer(g_dev, &vbd, &sr, &g_vbo)) || !g_vbo) {
         aio_dx10_embed_cleanup();
         return 1;
     }
@@ -670,7 +676,7 @@ int aio_dx10_embed_init(int w, int h) {
     cbd.Usage = D3D10_USAGE_DYNAMIC;
     cbd.BindFlags = D3D10_BIND_CONSTANT_BUFFER;
     cbd.CPUAccessFlags = D3D10_CPU_ACCESS_WRITE;
-    if (FAILED(ID3D10Device_CreateBuffer(g_dev, &cbd, NULL, &g_cbo)) || !g_cbo) {
+    if (aio_embed_failed(ID3D10Device_CreateBuffer(g_dev, &cbd, NULL, &g_cbo)) || !g_cbo) {
         aio_dx10_embed_cleanup();
         return 1;
     }
