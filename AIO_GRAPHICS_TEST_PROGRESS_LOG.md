@@ -5,10 +5,11 @@
   D3D7/8/9/10/11/12, DirectDraw and the NPU test end with "Error code: 0x... (NAME)". The in-window notice shows the code of
   the embedded backend (aio_embed_hr), and the diag log line "switch: init end" carries it. The text no longer blames a
   missing DLL when the DLL loaded but refused the request.
-- CI: 51581762239 (11d7236) green; d185b98 = 51583048803.
+- CI: 51581762239 (11d7236) green; d185b98 = 51583048803 green (both).
 - Test on a GitHub runner (branch tmp/wine-check, Wine 9 + Xvfb, Direct3D switched off with renderer=no3d), run 51582456822:
   boxes show a code for D3D7-12 (64-bit) and D3D7-11 (32-bit); notice shows it for D3D8/9/10/12; with Direct3D on, the
-  D3D7-11 cubes still draw. DirectDraw notice had no code -> d185b98.
+  D3D7-11 cubes still draw. DirectDraw notice had no code -> d185b98,
+  retested in run 51584291609: notice has 0x8007000E, and the D3D7 / D3D8 previews still start with Direct3D on.
 - NOT tested on a phone (Bannerlator / DroidDeck).
 - Forks read (7 listed; orbisai0security returns 404): only two have new work.
   - Droid-VM (8 commits, 11-30): real GPU name and real DXVK / VKD3D / Zink detection, high-DPI scaling, native ARM64 build.
