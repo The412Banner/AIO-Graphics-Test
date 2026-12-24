@@ -1,3 +1,11 @@
+## 2026-12-24 4:09 PM EST — RELEASE v2.5.0 (stable, Latest)
+- Tag 2.5.0 -> 0a947508 (release cut on main); build 51666593446 green; release.yml 51667332351 green. Checked after: Latest = 2.5.0,
+  assets == that build (64-bit 3bd7a83d, 32-bit 71fb157f, CursorTest 006696ec, stand-in 78699144), notes == docs/releases/2.5.0.md.
+- Contents: DirectX error codes, real GPU / driver names, disk Cancel + repeat runs, benchmark line, no fixed fps numbers.
+- Checked before publishing under Wine (51666634700): 32-bit D3D7/8/9/11, OpenGL, Vulkan, Disk page and an error box; 64-bit D3D8/11.
+  The device test was the same code as build 51590834022 (64-bit).
+- Next: bake into Bannerlator (still has 2.4.0) = user word. Branches feat/dx-error-codes, feat/fork-picks, tmp/wine-check: delete = user word.
+
 ## 2026-12-24 — Parts taken from the forks (feat/fork-picks, device-proven, merged to main)
 - Why: user 7:57 AM EST: "bring in with credit" (real GPU / driver names, disk Cancel, label fix).
 - From Droid-VM (author lateautumn233, commits kept with cherry-pick -x): 6c98e16 + 938d2d4 + 85b0836 = real GPU name, DXVK /
