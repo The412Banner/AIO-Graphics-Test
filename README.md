@@ -21,7 +21,7 @@ dark themes**.
 > professional instrument feel, with a live HUD, a frametime graph, and a telemetry read-out
 > composited over the render.
 >
-> **This is v2.5.0** — the single-window app with an **[HDR test card](#hdr-test-card)**, fullscreen for every test, an unattended `--sweep`, an **Upscaler Test** chart, a new **[NPU Upscaler Test](#npu-upscaler-test)** for the in-game upscalers of Bannerlator and DroidDeck, a launch command for every test, the **Cursor Test** built in, DX11 scene windows that keep drawing while they are resized, a Direct3D 8 test that runs on newer DXVK, the real GPU and driver names under each test, and error codes when a DirectX test cannot start. Grab it from the [Releases](https://github.com/The412Banner/AIO-Graphics-Test/releases) page.
+> **This is v2.5.1** — the single-window app with an **[HDR test card](#hdr-test-card)**, fullscreen for every test, an unattended `--sweep`, an **Upscaler Test** chart, a new **[NPU Upscaler Test](#npu-upscaler-test)** for the in-game upscalers of Bannerlator and DroidDeck, a launch command for every test, the **Cursor Test** built in, DX11 scene windows that keep drawing while they are resized, a Direct3D 8 test that runs on newer DXVK, the real GPU and driver names under each test, error codes when a DirectX test cannot start, and benchmark results that count every frame. Grab it from the [Releases](https://github.com/The412Banner/AIO-Graphics-Test/releases) page.
 
 Forked from Khronos [Vulkan-Tools `vkcube`](https://github.com/KhronosGroup/Vulkan-Tools)
 (`cube.c`, tag `sdk-1.3.239.0`, Apache-2.0). The self-contained pre-codegen base links `vulkan-1`
@@ -192,9 +192,9 @@ dark:
   version, memory, features yes/no, extensions). Replaces `GPUInfo.exe`.
 
 - **Benchmark** — times a run and reports **Avg / Min / Max** + **1%-low** FPS (with a per-frame
-  **CSV**). Min/Max use the 1st/99th percentile so a stray sub-frame glitch can't produce an absurd
-  reading; a short **warm-up window** is excluded so first-frame shader compilation doesn't skew the
-  result.
+  **CSV**). Every frame counts. Max is the best rate held for a tenth of a second, Min the slowest
+  single frame. A short **warm-up window** is excluded so first-frame shader compilation doesn't skew
+  the result.
   - **Tick what to run** — every test is a checkbox (**Select All / Clear All**); the many D3D11
     scenes collapse under one **Direct3D 11** group (and draw-stress under one **Draw Stress**
     sub-row).
