@@ -51,7 +51,7 @@ typedef struct AioBenchStats {
     double dur_s;    // measured duration passed in
     double avg;      // average FPS
     double min;      // min FPS (slowest frame)
-    double max;      // robust max FPS (1%-fastest frametime)
+    double max;      // highest FPS held for a tenth of a second
     double low1;     // 1% low FPS
 } AioBenchStats;
 

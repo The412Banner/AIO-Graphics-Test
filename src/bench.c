@@ -81,15 +81,15 @@ void aio_bench_set_label(const char *label) {
         g_label_override[0] = '\0';
 }
 
-// Frames faster than this (ms) are measurement artifacts, not real rendered
-// frames (a windowed Present alone costs more than this), so they're dropped to
-// keep Max FPS meaningful. 0.02 ms == 50000 FPS, well above any real result.
-#define AIO_BENCH_MIN_FT_MS 0.02
 // Warm-up window (ms): frames in the first slice of the run are excluded from
 // the stats. Time-based, not a frame count, because driver-side pipeline/shader
 // compilation (notably VKD3D on first D3D12 draw) can stall a frame several
 // frames in - a fixed count let that ~1 s spike pollute Min FPS.
 #define AIO_BENCH_WARMUP_MS 500.0
+// Max FPS is the highest rate held over a stretch of at least this long (ms). A single
+// frame says nothing: where presents are queued, frames come in bursts a few
+// microseconds apart, followed by a longer one.
+#define AIO_BENCH_MAX_STRETCH_MS 100.0
 
 void aio_bench_begin(int seconds) {
     g_seconds = seconds;
@@ -105,7 +105,7 @@ int aio_bench_active(void) { return g_active; }
 int aio_bench_seconds(void) { return g_seconds; }
 
 void aio_bench_add(double frame_ms) {
-    if (!g_active || !g_ft || frame_ms <= 0.0) return;
+    if (!g_active || !g_ft || frame_ms < 0.0) return;
     // Drop every frame that starts inside the warm-up window. Testing elapsed
     // time *before* adding this frame means a single huge stall frame within the
     // window (e.g. a first-use shader compile) is itself excluded.
@@ -114,7 +114,8 @@ void aio_bench_add(double frame_ms) {
         return;
     }
     g_elapsed_ms += frame_ms;
-    if (frame_ms < AIO_BENCH_MIN_FT_MS) return;  // drop impossible sub-frame outliers
+    // Every frame counts, however short: leaving out those under 0.02 ms (as up to
+    // v2.5.0) made the average up to a quarter too low where they come in bursts.
     if (g_n >= g_cap) {
         size_t nc = g_cap * 2;
         double *p = (double *)realloc(g_ft, nc * sizeof(double));
@@ -123,6 +124,20 @@ void aio_bench_add(double frame_ms) {
         g_cap = nc;
     }
     g_ft[g_n++] = frame_ms;
+}
+
+static double fastest_stretch(const double *ft, size_t n) {
+    double best = 0.0, sum = 0.0;
+    size_t from = 0;
+    for (size_t i = 0; i < n; i++) {
+        sum += ft[i];
+        while (sum - ft[from] >= AIO_BENCH_MAX_STRETCH_MS) sum -= ft[from++];
+        if (sum >= AIO_BENCH_MAX_STRETCH_MS) {
+            double fps = 1000.0 * (double)(i - from + 1) / sum;
+            if (fps > best) best = fps;
+        }
+    }
+    return best;
 }
 
 static int cmp_double(const void *a, const void *b) {
@@ -147,11 +162,10 @@ char *aio_bench_finish_ex(const char *api_label, double total_seconds, AioBenchS
         return s;
     }
 
-    double minft = g_ft[0], maxft = g_ft[0], sum = 0.0;
+    double maxft = g_ft[0], sum = 0.0;
     for (size_t i = 0; i < g_n; i++) {
         double v = g_ft[i];
         sum += v;
-        if (v < minft) minft = v;
         if (v > maxft) maxft = v;
     }
 
@@ -159,11 +173,11 @@ char *aio_bench_finish_ex(const char *api_label, double total_seconds, AioBenchS
     // kept frame time. Using the kept-frame sum rather than the full wall-clock
     // duration keeps the average unbiased when warm-up frames are trimmed.
     double avg_fps = (sum > 0.0) ? (1000.0 * (double)g_n / sum) : 0.0;
-    double max_fps = (minft > 0.0) ? 1000.0 / minft : 0.0;  // fallback: single fastest frame
+    double max_fps = fastest_stretch(g_ft, g_n);
+    if (max_fps < avg_fps) max_fps = avg_fps;  // a run shorter than one stretch
     double min_fps = (maxft > 0.0) ? 1000.0 / maxft : 0.0;  // slowest frame = real worst case
 
-    // 1% low: average FPS over the slowest 1% of frames. Also use the sorted
-    // frametimes to make Max robust.
+    // 1% low: average FPS over the slowest 1% of frames.
     double *sorted = (double *)malloc(g_n * sizeof(double));
     double low1_fps = 0.0;
     if (sorted) {
@@ -174,10 +188,6 @@ char *aio_bench_finish_ex(const char *api_label, double total_seconds, AioBenchS
         double s2 = 0.0;
         for (size_t i = 0; i < k; i++) s2 += sorted[g_n - 1 - i];  // slowest k frametimes
         low1_fps = (s2 > 0.0) ? 1000.0 * (double)k / s2 : 0.0;
-        // Robust Max FPS: report the 1%-fastest frametime, not the single fastest -
-        // a stray sub-frame timing glitch otherwise yields an absurd "Max" (tens of
-        // thousands of FPS). Mirrors the 1%-low on the slow end.
-        if (k < g_n && sorted[k] > 0.0) max_fps = 1000.0 / sorted[k];
         free(sorted);
     }
 
