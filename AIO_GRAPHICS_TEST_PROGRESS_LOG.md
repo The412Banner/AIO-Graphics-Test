@@ -6,6 +6,13 @@
   The device test was the same code as build 51590834022 (64-bit).
 - Next: bake into Bannerlator (still has 2.4.0) = user word. Branches feat/dx-error-codes, feat/fork-picks, tmp/wine-check: delete = user word.
 
+## 2026-12-25 01:28 PM EST: Benchmark averages too low where frames come in bursts (branch fix/bench-short-frames 7a2ba438)
+Why: the results file left out every frame under 0.02 ms as a measuring error. They are real where presents are queued (DXVK, VKD3D): DirectX 12 read 6,976 fps while the screen received 9,530 pictures a second.
+Changed (src/bench.c): every frame counts; Max FPS is now the best rate over a tenth of a second instead of the fastest single frames (it used to read about 48,000).
+Checked: small C test of the sums; on the Odin 3 Portal in DirectGames, 64-bit, file against the pictures the screen really received: DirectX 12 9,496 / 9,480, DirectX 11 8,027 / 8,006, OpenGL 10,409 / 10,418. CI 51828761567 green. 32-bit not run.
+Averages of older versions for DirectX 8 to 12 are too low by the frames left out (0 to about 25 %); don't compare them with new ones.
+Open: merge and release = owner's word.
+
 ## 2026-12-24 — Parts taken from the forks (feat/fork-picks, device-proven, merged to main)
 - Why: user 7:57 AM EST: "bring in with credit" (real GPU / driver names, disk Cancel, label fix).
 - From Droid-VM (author lateautumn233, commits kept with cherry-pick -x): 6c98e16 + 938d2d4 + 85b0836 = real GPU name, DXVK /
